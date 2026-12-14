@@ -3,7 +3,7 @@
 Where the last session left off. Update this when you stop, so the next session starts with context instead of archaeology.
 Keep this file short and current, prune stale detail. Git history is the archive.
 
-Last updated: 2026-11-16 (third review pass on `fix/sequence-walk-and-tick-leaks`, PR against `develop`)
+Last updated: 2026-12-14 (CI hardening on `task/pin-ci-actions`, PR against `develop`)
 
 ## Current position
 
@@ -16,7 +16,14 @@ Last updated: 2026-11-16 (third review pass on `fix/sequence-walk-and-tick-leaks
 - **M2 in flight**. `SetLink` (PR #4) and awaitables (PR #5) merged to `develop`. After the v0.2.0
   release: zero-alloc fast paths. See `Documentation~/ROADMAP.md`.
 
-## This session (2026-11-16, third review pass)
+## This session (2026-12-14, CI hardening)
+
+On `task/pin-ci-actions`. CI-only, no package change. `ci.yml` now pins `actions/checkout` and
+`actions/setup-dotnet` to full commit SHAs (version kept as a trailing comment), sets workflow
+`permissions: contents: read`, and checks out with `persist-credentials: false`. Bumping an action
+now means updating the SHA by hand; no Dependabot/Renovate (owner's call).
+
+## Previous session (2026-11-16, third review pass)
 
 On `fix/sequence-walk-and-tick-leaks` (PR against `develop`). Each fix has a regression test that
 fails on the old code. Details and migration notes in CHANGELOG `[Unreleased]`.
