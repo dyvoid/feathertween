@@ -23,6 +23,16 @@ On `task/pin-ci-actions`. CI-only, no package change. `ci.yml` now pins `actions
 `permissions: contents: read`, and checks out with `persist-credentials: false`. Bumping an action
 now means updating the SHA by hand; no Dependabot/Renovate (owner's call).
 
+## Previous session (2026-11-23, docs consistency pass)
+
+PR #9, docs only; no Runtime, test or sample changes, so no Unity pass. Fixed places where a doc
+contradicted the code, CI or the package name: README install is a git URL (no scoped registry
+exists); `tools~/compile-check/README.md` CI triggers (pushes to `main`/`develop` and PRs) and the
+`DocCheck` build; `guides/testing.md` manifest folder name; the pre-rebrand `PAMove` name in
+`ROADMAP.md` and `planning/phases.md`; `architecture/overview.md` `TweenStore` field names and
+`[InitializeOnLoadMethod]`; `architecture/performance.md` now lists all 7 allocation guards and 6
+benchmarks. Left alone on purpose: ADRs, CHANGELOG history, comparison/influences docs.
+
 ## Previous session (2026-11-16, third review pass)
 
 On `fix/sequence-walk-and-tick-leaks` (PR against `develop`). Each fix has a regression test that
