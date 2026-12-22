@@ -21,6 +21,7 @@ namespace dyvoid.FeatherTween.Internal
 		private bool ignoreTimeScale;
 		private bool autoKill;
 		private object target;
+		private object group;
 		private UnityEngine.GameObject linkTarget;
 		private LinkBehavior linkBehavior;
 		private float delay;
@@ -92,6 +93,12 @@ namespace dyvoid.FeatherTween.Internal
 		{
 			get => target;
 			set => target = value;
+		}
+
+		public object Group
+		{
+			get => group;
+			set => group = value;
 		}
 
 		public UnityEngine.GameObject LinkTarget
@@ -378,6 +385,7 @@ namespace dyvoid.FeatherTween.Internal
 			data.IgnoreTimeScale = ignoreTimeScale;
 			data.AutoKill = autoKill;
 			data.Target = target;
+			data.GroupKey = group;
 			if (!ReferenceEquals(linkTarget, null))
 			{
 				data.SetLink(linkTarget, linkBehavior);
@@ -431,6 +439,7 @@ namespace dyvoid.FeatherTween.Internal
 			ignoreTimeScale = false;
 			autoKill = true;
 			target = null;
+			group = null;
 			linkTarget = null;
 			linkBehavior = LinkBehavior.KillOnDestroy;
 			delay = 0f;

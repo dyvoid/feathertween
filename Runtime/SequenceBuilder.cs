@@ -51,6 +51,22 @@ namespace dyvoid.FeatherTween
 		}
 
 		/// <summary>
+		/// Puts the sequence in a group whose playback rate is set with <c>FT.SetTimeScale(group, scale)</c>;
+		/// 0 freezes it. The key is compared with <c>Equals</c> and is separate from <c>SetTarget</c>.
+		/// Not valid on a builder that is appended into a sequence — group the outermost sequence.
+		/// </summary>
+		public SequenceBuilder SetGroup(object group)
+		{
+			ValidateOrThrow();
+			if (group == null)
+			{
+				throw new ArgumentNullException(nameof(group), "[FeatherTween] SetGroup requires a group key.");
+			}
+			buffer.Group = group;
+			return this;
+		}
+
+		/// <summary>
 		/// Ties the sequence's lifetime to a <c>GameObject</c>'s active state. The whole timeline
 		/// pauses, resumes, restarts or dies as one — children cannot be linked individually, since in
 		/// the parent-sequence model a child is a pure function of the parent playhead.
@@ -538,6 +554,13 @@ namespace dyvoid.FeatherTween
 					"[FeatherTween] SetLink is not valid on a sequence child; link the sequence itself.");
 			}
 
+			if (childBuffer.Group != null)
+			{
+				TweenBuilderBufferPool<T>.Return(childBuffer);
+				throw new InvalidOperationException(
+					"[FeatherTween] SetGroup is not valid on a sequence child; group the sequence itself.");
+			}
+
 			if (!childBuffer.PhaseExplicit)
 			{
 				childBuffer.ApplyInheritedPhase(buffer.Phase, buffer.IgnoreTimeScale);
@@ -596,6 +619,14 @@ namespace dyvoid.FeatherTween
 				SequenceBuilderBufferPool.Return(childBuffer);
 				throw new InvalidOperationException(
 					"[FeatherTween] SetLink is not valid on a nested sequence; link the outermost sequence.");
+			}
+
+			if (childBuffer.Group != null)
+			{
+				childBuffer.ClearEntries(clearLabels: true);
+				SequenceBuilderBufferPool.Return(childBuffer);
+				throw new InvalidOperationException(
+					"[FeatherTween] SetGroup is not valid on a nested sequence; group the outermost sequence.");
 			}
 
 			if (!childBuffer.PhaseExplicit)

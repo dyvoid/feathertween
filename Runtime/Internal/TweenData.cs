@@ -11,6 +11,8 @@ namespace dyvoid.FeatherTween.Internal
 		private bool ignoreTimeScale;
 		private object target;
 		private bool isUnityObject;
+		private object groupKey;
+		private TimeScaleGroup group;
 		private float timeScale = 1f;
 		private int direction = 1;
 		private int selfId = -1;
@@ -169,6 +171,30 @@ namespace dyvoid.FeatherTween.Internal
 		}
 
 		public bool IsUnityObject => isUnityObject;
+
+		// SetGroup key, resolved to the shared group by TweenStore when the
+		// record becomes a ticking root; null for ungrouped records.
+		public object GroupKey
+		{
+			get => groupKey;
+			set => groupKey = value;
+		}
+
+		public TimeScaleGroup Group => group;
+
+		public void JoinGroup()
+		{
+			if (groupKey != null)
+			{
+				group = TimeScaleGroup.Join(groupKey);
+			}
+		}
+
+		public void LeaveGroup()
+		{
+			group?.Leave();
+			group = null;
+		}
 
 		// SetLink state. The runner polls linked records once per tick rather
 		// than injecting a helper MonoBehaviour into the user's scene
@@ -531,6 +557,8 @@ namespace dyvoid.FeatherTween.Internal
 			ignoreTimeScale = false;
 			target = null;
 			isUnityObject = false;
+			groupKey = null;
+			group = null;
 			timeScale = 1f;
 			direction = 1;
 			selfId = -1;

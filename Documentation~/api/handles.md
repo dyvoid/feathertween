@@ -122,6 +122,7 @@ There is no `Scheduled` state. A tween only exists as a `Tween` handle after `.S
 ```csharp
 FT.GlobalTimeScale = 0.5f;                       // all phases (property; setter throws on negative)
 FT.SetTimeScale(UpdatePhase phase, float scale); // one phase (e.g. slow gameplay, keep UI)
+FT.SetTimeScale(object group, float scale);      // everything started with SetGroup(group); 0 freezes it
 FT.ManualTick(double deltaTime);                 // advances the Manual phase only; scales apply
 ```
 

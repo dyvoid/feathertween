@@ -103,8 +103,8 @@ For each active root:
        Completed), queue free, continue
    3b. if it has a SetLink: poll activeInHierarchy (may pause, resume, restart,
        or queue a kill); runs before the status gate so a link-paused record resumes
-   3c. skip unless Playing or Delayed
-   3d. record.Step(dt): advance localTime * own timeScale * direction, find the
+   3c. skip unless Playing or Delayed, or if its SetGroup scale is 0
+   3d. record.Step(dt * group scale): advance localTime * own timeScale * direction, find the
        cycle, ease, setter(Lerp(...)) (safe-mode wrapped), OnUpdate,
        OnStepComplete/OnComplete as crossed; a sequence walks its children
    3e. if Completed && autoKill: queue free

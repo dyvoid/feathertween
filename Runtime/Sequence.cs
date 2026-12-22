@@ -136,6 +136,13 @@ namespace dyvoid.FeatherTween
 					"[FeatherTween] SetLink is not valid on a sequence child; link the sequence itself.");
 			}
 
+			if (childBuffer.Group != null)
+			{
+				TweenBuilderBufferPool<T>.Return(childBuffer);
+				throw new InvalidOperationException(
+					"[FeatherTween] SetGroup is not valid on a sequence child; group the sequence itself.");
+			}
+
 			if (!childBuffer.PhaseExplicit)
 			{
 				childBuffer.ApplyInheritedPhase(data.Phase, data.IgnoreTimeScale);
