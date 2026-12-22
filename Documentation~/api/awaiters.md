@@ -28,6 +28,8 @@ compiles in a project that uses UniTask and one that does not ([ADR 0013](../adr
 - Resumes **exactly once**, which takes a guard: auto-kill fires `OnComplete` and then frees the
   record, and a `SetAutoKill(false)` tween that completes, is `Restart()`ed and completes again
   fires `OnComplete` twice. Resuming a state machine twice throws.
+- A tween played backward resumes its await when it **rests at its start**, although `OnComplete` does
+  not fire there (ADR 0015); an internal hook covers it.
 - Registration is on `OnComplete` plus an internal **disposal hook** fired by the store whenever a
   record is freed — not on `OnKill`. That matters: a safe-mode setter exception without
   `CancelOnError` (the Editor default pair) cancels and frees the tween *without* firing `OnKill`
@@ -35,12 +37,12 @@ compiles in a project that uses UniTask and one that does not ([ADR 0013](../adr
 - A **dead handle resumes immediately** rather than parking forever.
 - A **paused** tween does not resume — pausing is not finishing.
 - The continuation runs **inside the tick**, with FeatherTween's callback scope open. Structural
-  calls the resumed code makes — `Kill`, `Complete`, `Restart`, `Reverse` — are therefore deferred
+  calls the resumed code makes — `Kill`, `Complete`, `Restart`, `Reverse`, `PlayForward`, `PlayBackward` — are therefore deferred
   to the end of that tick, which surprises people who read `await` as "back on my own stack". For
   the same reason, `Restart(); await tween;` written inside a callback falls straight through: the
   restart has not been applied yet when the compiler tests `IsCompleted`.
 - **Repeated awaits on a reusable tween accumulate.** There is no way to unregister a callback, so
-  each `await` on a `SetAutoKill(false)` tween you restart in a loop leaves two spent entries behind
+  each `await` on a `SetAutoKill(false)` tween you restart in a loop leaves three spent entries behind
   forever. The continuation itself is released as soon as it fires, but the list is not. Awaiting a
   long-lived tween thousands of times will grow memory; awaiting one that auto-kills will not,
   because the record's lists are cleared on pool return.

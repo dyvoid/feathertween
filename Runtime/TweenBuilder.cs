@@ -207,7 +207,7 @@ namespace dyvoid.FeatherTween
 			return this;
 		}
 
-		/// <summary>Called when the playhead returns to the start (reverse playback or rewind).</summary>
+		/// <summary>Called when backward playback crosses a cycle boundary, and when it comes to rest at the start (after counting any delay back down).</summary>
 		public TweenBuilder<T> OnRewind(Action cb)
 		{
 			ValidateOrThrow();

@@ -15,7 +15,9 @@ public readonly struct Tween : IEquatable<Tween>
     public void Play();    // unpause if paused; restart from 0 if completed; no-op if playing
     public void Pause();
     public void Resume();
-    public void Reverse();
+    public void PlayForward();   // absolute direction, from the current playhead
+    public void PlayBackward();  // ditto; also turns a completed one around
+    public void Reverse();       // flips the current direction
     public void Restart();
     public void Seek(float time, bool fireCallbacks = false);  // preserves play/pause state
     public void SetTimeScale(float scale);
@@ -51,7 +53,9 @@ public readonly struct Sequence : IEquatable<Sequence>
     public void Play();
     public void Pause();
     public void Resume();
-    public void Reverse();
+    public void PlayForward();   // absolute direction, from the current playhead
+    public void PlayBackward();  // ditto; also turns a completed one around
+    public void Reverse();       // flips the current direction
     public void Restart();
     public void Seek(float time, bool fireCallbacks = false);
     public void SetTimeScale(float scale);
@@ -83,7 +87,7 @@ public enum TweenStatus
     Delayed,      // in delay phase, no value updates yet
     Playing,      // actively interpolating
     Paused,       // mid-flight, paused
-    Completed,    // reached end (if !autoKill, stays here)
+    Completed,    // finished: at the end, or at the start when playing backward (if !autoKill, stays here)
     Cancelled,    // killed before completion
     Disposed,     // recycled, handle is stale
 }
@@ -94,11 +98,25 @@ There is no `Scheduled` state. A tween only exists as a `Tween` handle after `.S
 ## Control surface notes
 
 - `Play()` on a completed tween restarts from 0.
+- **`PlayForward()` / `PlayBackward()`** set an absolute direction and continue from the current playhead, so calling one twice changes nothing. They resume a paused tween, turn a completed one around (both fire `OnPlay`), and do nothing when it already rests at that end. For a panel that can turn around at any moment:
+
+  ```csharp
+  var slide = FT.FromTo(v => SetOffset(v), 0f, 1f, 0.3f)
+      .SetAutoKill(false)            // or it is freed at the first end it reaches
+      .OnComplete(OnOpened)
+      .OnRewind(OnClosed)
+      .Start();
+
+  slide.PlayBackward();              // close, from wherever it is
+  slide.PlayForward();               // open again
+  ```
+- **Resting at the start** ([ADR 0015](../adr/0015-resting-at-the-start.md)): a tween or sequence that plays back to its start becomes `Completed` there. It fires `OnRewind`, not `OnComplete`; auto-kill frees it and an `await` resumes. `TotalProgress` tells the two ends apart. An infinite tween wraps instead (ADR 0009); an infinite sequence rests.
+- **`Reverse()`** flips the direction mid-flight and leaves a paused tween paused. On a completed one it turns around from the end it rests on.
 - `Seek` preserves the current `Status`; a paused tween stays paused.
 - **Late subscriptions on a dead handle are no-ops**: `OnComplete`/`OnKill`/`OnStepComplete` on a dead `Tween`/`Sequence` do nothing. A dead handle cannot know whether its record completed or was killed, so firing either callback would be a guess; "OnComplete fires only on actual completion" and "OnKill fires only on actual kills" hold unconditionally.
 - **`Complete()` syncs the playhead**: on a non-autokill tween, a later `Seek` starts from the completed position (`TotalProgress` reads 1 after `Complete()`).
-- **Reverse through delay**: the initial delay is part of the timeline. A reversed tween/sequence counts the delay back down before reaching playhead 0, then holds there (`Delayed`). Infinite loops never hold: they wrap backward per ADR 0009 — a `FirstLoop` delay sits before cycle 0 and is not re-entered by the wrap, while an `EveryLoop` delay lives inside the cycle slot and is passed through backward.
-- `SetTimeScale` rejects negative values with `ArgumentOutOfRangeException`, in every build — nothing silently clamps ([conventions](../guides/conventions.md)). Direction is owned exclusively by `Reverse()`.
+- **Reverse through delay**: the initial delay is part of the timeline. A reversed tween/sequence writes its start value on leaving the content, counts the delay back down (`Delayed`), then rests at playhead 0. `PlayForward()` from there replays the delay. Infinite tweens never rest: they wrap backward per ADR 0009 — a `FirstLoop` delay sits before cycle 0 and is not re-entered by the wrap, while an `EveryLoop` delay lives inside the cycle slot and is passed through backward.
+- `SetTimeScale` rejects negative values with `ArgumentOutOfRangeException`, in every build — nothing silently clamps ([conventions](../guides/conventions.md)). Direction is owned by `PlayForward()`, `PlayBackward()` and `Reverse()`.
 - Engine-wide time control lives on the static class:
 
 ```csharp
@@ -121,8 +139,10 @@ Valid status transitions:
 | Created → Playing   | `.Start()` with no delay               |
 | Delayed → Playing   | delay elapses                          |
 | Playing → Paused    | `Pause()`                              |
-| Paused  → Playing   | `Resume()` / `Play()`                  |
+| Paused  → Playing   | `Resume()` / `Play()` / `PlayForward()` / `PlayBackward()` |
 | Playing → Completed | natural end (forward) reached, no remaining loops |
+| Playing/Delayed → Completed | start reached playing backward (finite tweens, all sequences) |
+| Completed → Playing/Delayed | `PlayForward()` / `PlayBackward()` / `Reverse()`, from the current playhead |
 | Completed → Playing | `Restart()` / `Play()` after complete (resets `_localTime` to 0, resumes playing) |
 | Paused → Playing    | `Restart()` — resets `_localTime` to 0 and begins playing |
 | Playing/Delayed → Paused | linked object disabled, under a `PauseOn…`/`RestartOnEnable` `LinkBehavior` (fires `OnPause`) |
@@ -134,7 +154,7 @@ Valid status transitions:
 | Completed → Disposed | `Kill(any)` — tween is at its terminal value; `complete` arg is ignored |
 | Completed or Cancelled → Disposed | `autoKill` triggers, or pool recycles |
 
-`Reverse`, `Seek`, and `SetTimeScale` do not transition status; they mutate `_localTime` / direction / scale within the current status.
+`Seek` and `SetTimeScale` do not transition status, and neither does `Reverse` unless the record is `Completed`; they mutate `_localTime` / direction / scale within the current status.
 
 A zero-duration tween completes on the first tick after `.Start()`. `OnStart`, `OnUpdate(1f)`, `OnComplete` fire in order. A negative duration throws at the creation call (`FT.To`/`From`/`FromTo`).
 
@@ -142,7 +162,7 @@ A zero-duration tween completes on the first tick after `.Start()`. `OnStart`, `
 
 `Kill(complete: true)` on an infinite loop completes the current iteration (advances to the next loop boundary) then disposes. Callbacks fire as if the loop had ended naturally at that boundary.
 
-`Kill` on an already-`Completed` tween (autoKill = false) transitions to `Disposed` regardless of the `complete` argument. The tween is already at its terminal value; no callbacks fire.
+`Kill` on an already-`Completed` tween (autoKill = false) transitions to `Disposed` regardless of the `complete` argument. The tween is already at a terminal value; no callbacks fire.
 
 ### OnComplete vs OnKill firing matrix
 
@@ -150,6 +170,8 @@ A zero-duration tween completes on the first tick after `.Start()`. `OnStart`, `
 |----------------------------------------|:--------------:|:----------:|:------:|
 | Natural completion, autoKill on        | per loop end   | yes        | no     |
 | Natural completion, autoKill off       | per loop end   | yes        | no     |
+| Resting at the start, autoKill on or off (`OnRewind` fires) | no | no | no  |
+| `CompleteAtCycleStart()` reached (`OnRewind` fires) | no | yes | no     |
 | `Complete()`                           | remaining loops| yes        | no     |
 | `Kill(true)`                           | remaining loops| yes        | no     |
 | `Kill(false)`                          | no             | no         | yes    |
@@ -166,7 +188,7 @@ on `OnKill` — which is exactly why the no/no/no row still resumes it. See
 
 ### Reentrancy
 
-Structural mutation invoked from inside a callback (`Kill`, `Complete`, sequence `Insert`, `Restart`, `Reverse` on another tween or self) is **deferred** to a per-tick command buffer drained at the end of the tick. Setter calls remain synchronous so values written in callbacks land in the same frame. `Pause`, `Resume`, `Play`, `Seek` and `SetTimeScale` are not structural and also run synchronously. Reading state (`Status`, `TotalProgress`, etc.) inside a callback is allowed and reflects current state.
+Structural mutation invoked from inside a callback (`Kill`, `Complete`, sequence `Insert`, `Restart`, `Reverse`, `PlayForward`, `PlayBackward` on another tween or self) is **deferred** to a per-tick command buffer drained at the end of the tick. Setter calls remain synchronous so values written in callbacks land in the same frame. `Pause`, `Resume`, `Play`, `Seek` and `SetTimeScale` are not structural and also run synchronously. Reading state (`Status`, `TotalProgress`, etc.) inside a callback is allowed and reflects current state.
 
 Starting a new tween from a callback is immediate and safe: the runner steps a snapshot of the active list taken before the tick, so the new tween first steps on the next tick. Ticking itself is not reentrant: `FT.ManualTick` called from inside a callback, setter or getter throws `InvalidOperationException` instead of corrupting the tick in progress.
 

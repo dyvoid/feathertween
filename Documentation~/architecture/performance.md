@@ -25,6 +25,7 @@ Deterministic zero-managed-alloc assertions using `System.GC.GetAllocatedBytesFo
 - Steady-state tick of 1k and 10k tweens after warmup: delta must be exactly 0 bytes.
 - Steady-state tick of 100 sequences, and of 1k sequences of 10 children.
 - Steady-state callback dispatch.
+- `PlayBackward()`/`PlayForward()` round trips on one reusable tween.
 - Tick after a kill/realloc cycle: free-list reuse must not allocate.
 
 ### Throughput benchmarks (report only)

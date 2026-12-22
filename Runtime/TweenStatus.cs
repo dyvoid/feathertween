@@ -9,7 +9,7 @@ namespace dyvoid.FeatherTween
 		Playing,
 		/// <summary>Halted by <c>Pause()</c>; resumes from the same playhead.</summary>
 		Paused,
-		/// <summary>Reached the end of its final cycle (end values applied).</summary>
+		/// <summary>Finished: reached the end of its final cycle, or its start when playing backward.</summary>
 		Completed,
 		/// <summary>Stopped early by <c>Kill()</c> or a safe-mode error.</summary>
 		Cancelled,

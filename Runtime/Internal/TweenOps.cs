@@ -80,7 +80,64 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
+			if (data.Status == TweenStatus.Completed)
+			{
+				// Turn around at whichever end it rests on; stopped or scrubbed
+				// somewhere in between, flip like mid-flight.
+				var direction = data.IsAtEnd ? -1 : data.IsAtStart ? 1 : -data.Direction;
+				PlayToward(data, direction);
+				return;
+			}
 			data.Direction = -data.Direction;
+		}
+
+		public static void PlayForward(int id, uint gen, bool allowDefer = true)
+		{
+			if (allowDefer && TweenCommandQueue.TryDefer(TweenCommandQueue.Op.PlayForward, id, gen))
+			{
+				return;
+			}
+			PlayToward(TweenStore.Get(id, gen), 1);
+		}
+
+		public static void PlayBackward(int id, uint gen, bool allowDefer = true)
+		{
+			if (allowDefer && TweenCommandQueue.TryDefer(TweenCommandQueue.Op.PlayBackward, id, gen))
+			{
+				return;
+			}
+			PlayToward(TweenStore.Get(id, gen), -1);
+		}
+
+		// Absolute direction from the current playhead (ADR 0015).
+		private static void PlayToward(TweenData data, int direction)
+		{
+			if (data == null)
+			{
+				return;
+			}
+			switch (data.Status)
+			{
+				case TweenStatus.Completed:
+					if (direction > 0 ? data.IsAtEnd : data.IsAtStart)
+					{
+						return; // already resting there
+					}
+					if (data.LeaveCompleted(direction))
+					{
+						data.InvokeOnPlay();
+					}
+					break;
+				case TweenStatus.Paused:
+					data.Direction = direction;
+					data.Status = TweenStatus.Playing;
+					data.InvokeOnPlay();
+					break;
+				case TweenStatus.Playing:
+				case TweenStatus.Delayed:
+					data.Direction = direction;
+					break;
+			}
 		}
 
 		public static void Complete(int id, uint gen, bool allowDefer = true)
@@ -106,6 +163,8 @@ namespace dyvoid.FeatherTween.Internal
 				{
 					return; // safe-mode error killed (and freed) it mid-walk
 				}
+				// It lands on the end whichever way it was travelling.
+				data.Direction = 1;
 				data.Status = TweenStatus.Completed;
 				data.InvokeOnComplete();
 			}
@@ -128,7 +187,7 @@ namespace dyvoid.FeatherTween.Internal
 			data.SeekTo(seconds, fireCallbacks);
 		}
 
-		// Negative scale rejected: direction is owned exclusively by Reverse()
+		// Negative scale rejected: direction is owned by PlayForward/PlayBackward/Reverse
 		// (Documentation~/api/handles.md). Throws in every build, like every
 		// other invalid time input (Documentation~/guides/conventions.md).
 		public static void SetTimeScale(int id, uint gen, float scale)
@@ -136,7 +195,7 @@ namespace dyvoid.FeatherTween.Internal
 			if (!(scale >= 0f))
 			{
 				throw new System.ArgumentOutOfRangeException(
-					nameof(scale), "[FeatherTween] SetTimeScale rejects negative and NaN values; use Reverse().");
+					nameof(scale), "[FeatherTween] SetTimeScale rejects negative and NaN values; use PlayBackward() or Reverse().");
 			}
 			var data = TweenStore.Get(id, gen);
 			if (data != null)

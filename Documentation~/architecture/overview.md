@@ -109,7 +109,7 @@ For each active root:
        OnStepComplete/OnComplete as crossed; a sequence walks its children
    3e. if Completed && autoKill: queue free
 4. free queued records (generation-checked)
-5. drain deferred commands (callbacks' Kill/Complete/Restart/Reverse/Insert)
+5. drain deferred commands (callbacks' Kill/Complete/Restart/Reverse/PlayForward/PlayBackward/Insert)
 6. recycle freed records into their pools
 ```
 
@@ -170,10 +170,10 @@ A sequence's flags cover its own callbacks and entry callbacks; children carry t
 
 ### Reverse and Yoyo
 
-Every record carries a `Direction` (+1/-1). `Reverse()` flips it on the record it is called on, nothing else:
+Every record carries a `Direction` (+1/-1). `PlayForward()`/`PlayBackward()` set it and `Reverse()` flips it, on the record they are called on, nothing else. A finite record that walks back to playhead 0 becomes `Completed` there ([ADR 0015](../adr/0015-resting-at-the-start.md)):
 
 - **Leaf tween** (direct child of the hidden root): `Reverse()` flips its own `Direction`. The hidden root never reverses, so leaf reversal is local. The tween rewinds its own `localTime` toward `0`. For an **infinite-loop** leaf tween whose reversed `localTime` would go below `0`: wrap by adding one cycle slot so `localTime` lands inside the previous iteration. The tween continues playing backwards from there, preserving the oscillation.
 - **Sequence**: `Reverse()` flips the sequence's `Direction`. Children continue to interpolate `start → end` in their own local time; what changes is the order in which the parent playhead reaches them. A reversed parent at local time `t` exposes its children at their normal forward progress within their own entry windows.
 - **Yoyo** and **Rewind** are not direction flips. A tween maps odd cycles to `end → start`, with the ease applied forward (`Yoyo`) or mirrored as `1 - ease(1 - t)` (`Rewind`, a time-reversed replay); a sequence maps odd cycles of either type to a backward walk of its local timeline, which is time-reversed by construction. All of it is a function of the cycle index, independent from `Reverse()`, so a yoyo child inside a yoyo parent composes per record, not by direction multiplication.
 
-`Direction` is the only reversal state, and it lives on the record being reversed.
+`Direction` is the only reversal state, and it lives on the record being reversed. Completion drops the forward overshoot from `localTime`, and leaving `Completed` re-derives the cycle index from the playhead and travel direction, so the boundary the record stopped on is not crossed twice.

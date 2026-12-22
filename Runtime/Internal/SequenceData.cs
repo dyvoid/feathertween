@@ -130,6 +130,11 @@ namespace dyvoid.FeatherTween.Internal
 					{
 						delayRemaining = delay;
 					}
+					if (delayRemaining >= delay)
+					{
+						RestAtStart(explicitStop: false);
+						return;
+					}
 					Status = TweenStatus.Delayed;
 					return;
 				}
@@ -189,7 +194,7 @@ namespace dyvoid.FeatherTween.Internal
 
 			InvokeOnUpdate(CycleProgress());
 
-			if (delayRemaining > 0d)
+			if (delayRemaining > 0d && delayRemaining < delay)
 			{
 				Status = TweenStatus.Delayed;
 				return;
@@ -206,16 +211,31 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				// The clamp targets the nearest boundary, so the walk crossed
 				// no intermediate ones; fire this boundary's callback here.
-				if (stoppedForward)
+				if (!stoppedForward)
 				{
-					InvokeOnStepComplete();
+					RestAtStart(explicitStop: true);
+					return;
 				}
-				else
-				{
-					InvokeOnRewind();
-				}
+				InvokeOnStepComplete();
 				Status = TweenStatus.Completed;
 				InvokeOnComplete();
+				return;
+			}
+
+			// Nothing left to walk back through. With a delay, playhead 0 is only
+			// the content start: the delay has to be counted back up first.
+			if (Direction < 0 && playheadTotal <= 0d && delayRemaining >= delay)
+			{
+				if (duration <= 0d)
+				{
+					// No extent to walk, so no walk rewound the entries.
+					AdvanceLocalBackward(0d, -1d, fire: true);
+					if (Status == TweenStatus.Cancelled)
+					{
+						return;
+					}
+				}
+				RestAtStart(explicitStop: false);
 				return;
 			}
 
@@ -227,6 +247,24 @@ namespace dyvoid.FeatherTween.Internal
 				InvokeOnComplete();
 				// No OnKill: natural completion never fires OnKill (Documentation~/api/handles.md).
 			}
+		}
+
+		// A zero-duration timeline has both ends at playhead 0; the direction it
+		// completed in tells them apart.
+		public override bool IsAtStart => duration > 0d ? playheadTotal <= 0d : Direction < 0;
+		public override bool IsAtEnd => duration > 0d ? playheadTotal >= TotalDuration : Direction > 0;
+
+		public override bool LeaveCompleted(int newDirection)
+		{
+			stopAtNextBoundary = false;
+			stopAtStartBoundary = false;
+			Direction = newDirection;
+			Status = delayRemaining > 0d ? TweenStatus.Delayed : TweenStatus.Playing;
+
+			// Completing on a cycle boundary already fired its callback; enter the
+			// next cycle silently so departing does not fire it again.
+			var c = CurrentCycle(forward: newDirection > 0);
+			return c == entriesCycle || EnterCycle(c, fire: false);
 		}
 
 		// Repositions the playhead in post-delay total time. Preserves Status,

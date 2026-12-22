@@ -26,6 +26,8 @@ namespace dyvoid.FeatherTween.Internal
 		// including the ones no user-facing callback reaches - a safe-mode setter
 		// exception without CancelOnError sets Cancelled and frees the record
 		// without firing OnKill at all (Documentation~/api/handles.md firing matrix).
+		// The rested hook covers a backward playhead reaching its start, which is
+		// Completed without an OnComplete (ADR 0015).
 		// Registering on OnKill instead of the disposal hook is what left an await
 		// parked forever in that case.
 		//
@@ -43,6 +45,7 @@ namespace dyvoid.FeatherTween.Internal
 
 			var signal = new OneShotSignal(resume);
 			data.AddOnComplete(signal.Fire);
+			data.AddOnRested(signal.Fire);
 			data.AddOnDisposed(signal.Fire);
 			return true;
 		}
