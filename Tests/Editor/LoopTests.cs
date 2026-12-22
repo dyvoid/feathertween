@@ -374,12 +374,13 @@ namespace dyvoid.FeatherTween.Tests
 		// timeline; a reversed tween counts it back down before playhead 0. ---
 
 		[Test]
-		public void Reverse_FromContent_BackThroughFirstLoopDelay_HoldsAtZero()
+		public void Reverse_FromContent_BackThroughFirstLoopDelay_RestsAtZero()
 		{
 			var v = 0f;
 			var t = FT.To(() => v, x => v = x, 1f, 1f)
 				.SetUpdate(UpdatePhase.Manual)
 				.SetDelay(0.5f, DelayType.FirstLoop)
+				.SetAutoKill(false)
 				.Start();
 
 			FeatherTweenRunner.ManualTick(1.0);
@@ -393,7 +394,7 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(t.Status, Is.EqualTo(TweenStatus.Delayed), "counting the delay back down");
 
 			FeatherTweenRunner.ManualTick(1.0);
-			Assert.That(t.Status, Is.EqualTo(TweenStatus.Delayed), "holds at playhead 0, no stall or wrap");
+			Assert.That(t.Status, Is.EqualTo(TweenStatus.Completed), "rests at playhead 0, no stall or wrap");
 
 			t.Reverse();
 			FeatherTweenRunner.ManualTick(0.75);
@@ -446,12 +447,13 @@ namespace dyvoid.FeatherTween.Tests
 		}
 
 		[Test]
-		public void Reverse_DuringInitialDelay_Finite_CountsDownAndHolds()
+		public void Reverse_DuringInitialDelay_Finite_CountsDownAndRests()
 		{
 			var v = 0f;
 			var t = FT.To(() => v, x => v = x, 1f, 1f)
 				.SetUpdate(UpdatePhase.Manual)
 				.SetDelay(0.5f, DelayType.FirstLoop)
+				.SetAutoKill(false)
 				.Start();
 
 			FeatherTweenRunner.ManualTick(0.25);
@@ -459,7 +461,7 @@ namespace dyvoid.FeatherTween.Tests
 
 			t.Reverse();
 			FeatherTweenRunner.ManualTick(1.0);
-			Assert.That(t.Status, Is.EqualTo(TweenStatus.Delayed), "clamped at playhead 0 inside the delay");
+			Assert.That(t.Status, Is.EqualTo(TweenStatus.Completed), "rests at playhead 0");
 			Assert.That(v, Is.EqualTo(0f).Within(1e-6f), "no value writes in the delay");
 
 			t.Reverse();

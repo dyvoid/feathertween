@@ -535,7 +535,7 @@ namespace dyvoid.FeatherTween.Tests
 		public void SequenceReverse_DuringInitialDelay_CountsBackDown_NoStall()
 		{
 			var v = 0f;
-			var sb = ManualSequence().SetDelay(0.5f);
+			var sb = ManualSequence().SetDelay(0.5f).SetAutoKill(false);
 			sb.Append(FT.FromTo(x => v = x, 0f, 1f, 1f));
 			var seq = sb.Start();
 
@@ -544,7 +544,7 @@ namespace dyvoid.FeatherTween.Tests
 
 			seq.Reverse();
 			FeatherTweenRunner.ManualTick(1.0);
-			Assert.That(seq.Status, Is.EqualTo(TweenStatus.Delayed), "holds at playhead 0 inside the delay");
+			Assert.That(seq.Status, Is.EqualTo(TweenStatus.Completed), "rests at playhead 0");
 			Assert.That(v, Is.EqualTo(0f).Within(1e-6f), "children untouched");
 
 			seq.Reverse();

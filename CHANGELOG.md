@@ -41,6 +41,9 @@ stability promise gets made.
 
 ### Added
 
+- **`PlayForward()` / `PlayBackward()`** on `Tween` and `Sequence`: set an absolute direction and
+  continue from the current playhead, including after completion, so one tween can drive motion that
+  turns around at any moment. Zero-alloc.
 - **`await tween` / `await sequence`**, with no dependency on UniTask *or* `UnityEngine.Awaitable`:
   `GetAwaiter()` on `Tween`, `Sequence`, `TweenBuilder<T>` and `SequenceBuilder` returns FeatherTween's
   own `TweenAwaiter` struct, so the same code compiles with or without UniTask in the project

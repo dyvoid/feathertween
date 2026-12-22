@@ -49,7 +49,8 @@ If you reference `this`, a local, or any field outside the supplied state parame
 ## Timing details
 
 - `OnStart` and the initial `OnPlay` fire on the first tick that actually renders (after any delay), once per playhead lifecycle; `Restart` re-arms them.
-- Subsequent `Resume`/`Play` fire `OnPlay` each time.
+- Subsequent `Resume`/`Play` fire `OnPlay` each time, as do `PlayForward`/`PlayBackward`/`Reverse` when they wake a completed tween, and `PlayForward`/`PlayBackward` when they resume a paused one.
+- `OnRewind` fires for every cycle boundary crossed backward and once more on coming to rest at the start (after any delay has been counted back down), mirroring `OnStepComplete` going forward. `OnComplete` does not fire there (ADR 0015).
 - `OnUpdate(float)` receives the eased in-cycle progress on a tween (the ease evaluated at the write, so `1f` at a cycle end for every built-in ease; a `Curve`/`Custom` ease that does not end at 1 reports its own end value) and the normalized playhead (`0..1`) on a sequence.
 - Target-capture overloads exist on `OnComplete`/`OnKill` only; all other slots take plain delegates.
 

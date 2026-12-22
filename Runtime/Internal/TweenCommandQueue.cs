@@ -4,7 +4,7 @@ using UnityEngine;
 namespace dyvoid.FeatherTween.Internal
 {
 	// Reentrancy guard: structural mutation (Kill / Complete / Restart /
-	// Reverse) issued from inside a callback is deferred and executed either
+	// Reverse / PlayForward / PlayBackward) issued from inside a callback is deferred and executed either
 	// at end of tick (when the runner is ticking) or when the outermost
 	// callback returns (handle ops invoked outside a tick). See Documentation~/api/handles.md.
 	//
@@ -21,6 +21,8 @@ namespace dyvoid.FeatherTween.Internal
 			Restart = 3,
 			Reverse = 4,
 			SequenceInsert = 5,
+			PlayForward = 6,
+			PlayBackward = 7,
 		}
 
 		private struct Command
@@ -163,6 +165,12 @@ namespace dyvoid.FeatherTween.Internal
 					break;
 				case Op.Reverse:
 					TweenOps.Reverse(cmd.Id, cmd.Gen, allowDefer: false);
+					break;
+				case Op.PlayForward:
+					TweenOps.PlayForward(cmd.Id, cmd.Gen, allowDefer: false);
+					break;
+				case Op.PlayBackward:
+					TweenOps.PlayBackward(cmd.Id, cmd.Gen, allowDefer: false);
 					break;
 				case Op.SequenceInsert:
 				{

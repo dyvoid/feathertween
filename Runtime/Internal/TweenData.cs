@@ -36,6 +36,9 @@ namespace dyvoid.FeatherTween.Internal
 		// ones no user-facing callback covers, like a safe-mode setter exception
 		// without CancelOnError. Awaiters hang off this; see ADR 0013.
 		private List<Action> onDisposed;
+		// Resting at the start ends playback without firing OnComplete, so
+		// awaiters need their own signal for it (ADR 0015).
+		private List<CallbackEntry> onRested;
 
 		public int Direction
 		{
@@ -76,6 +79,30 @@ namespace dyvoid.FeatherTween.Internal
 		}
 
 		public virtual void ForceComplete() { }
+
+		// Whether the playhead has nowhere left to go in that direction. False at
+		// both ends of an infinite tween, which wraps.
+		public virtual bool IsAtStart => false;
+		public virtual bool IsAtEnd => false;
+
+		// Completed -> Playing/Delayed from the current playhead, in the given
+		// direction. Returns false when a setter killed the record on the way.
+		public virtual bool LeaveCompleted(int newDirection) => false;
+
+		// A backward playhead with nowhere left to go is done, exactly like a
+		// forward one at the end: Completed, so it stops ticking and auto-kill
+		// can free it. OnComplete stays reserved for the end and for an explicit
+		// CompleteAtCycleStart (ADR 0015).
+		protected void RestAtStart(bool explicitStop)
+		{
+			Status = TweenStatus.Completed;
+			InvokeOnRewind();
+			if (explicitStop)
+			{
+				InvokeOnComplete();
+			}
+			InvokeList(onRested);
+		}
 		public virtual bool StartsDelayed() => false;
 
 		// Repositions the playhead (Documentation~/api/handles.md). Silent (fireCallbacks=false) renders a
@@ -256,7 +283,8 @@ namespace dyvoid.FeatherTween.Internal
 
 		// Per-tween playback rate. Engine-side: applies to scaled and unscaled
 		// time alike (IgnoreTimeScale only opts out of Unity's Time.timeScale).
-		// Negative values are rejected in TweenOps; direction is owned by Reverse.
+		// Negative values are rejected in TweenOps; direction is owned by
+		// PlayForward / PlayBackward / Reverse.
 		public float TimeScale
 		{
 			get => timeScale;
@@ -277,6 +305,8 @@ namespace dyvoid.FeatherTween.Internal
 
 		public void AddOnComplete(CallbackEntry entry) => Add(ref onComplete, entry, true);
 		public void AddOnKill(CallbackEntry entry) => Add(ref onKill, entry, true);
+
+		public void AddOnRested(Action cb) => Add(ref onRested, CallbackEntry.FromAction(cb), cb != null);
 
 		public void AddOnUpdate(Action<float> cb)
 		{
@@ -520,6 +550,7 @@ namespace dyvoid.FeatherTween.Internal
 			onKill?.Clear();
 			onRewind?.Clear();
 			onDisposed?.Clear();
+			onRested?.Clear();
 		}
 	}
 }

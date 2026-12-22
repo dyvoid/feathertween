@@ -41,6 +41,7 @@ Status values: `Candidate` — idea worth tracking; `Planned` — decision made,
 | Extension method asmdef | Candidate | Optional `transform.Move(...)`-style wrappers |
 | Value modifiers | Planned | Optional `Func<T,T>` post-processor applied to the eased value before the setter: snap-to-grid, rounding, angle wrap, clamp |
 | `yoyoEase` | Planned | Separate optional `EaseRef` for the return leg of a Yoyo cycle |
+| `PlayForward` / `PlayBackward` | Done | Absolute direction from the current playhead, including after completion; a backward playhead rests at its start as `Completed` (ADR 0015) |
 | Awaitables | Done | `await tween` via our own `TweenAwaiter` struct — no UniTask *or* `Awaitable` dependency (ADR 0013); `WaitForCompletion()` returns `Awaitable` for composition/`AsUniTask`; `ToYieldInstruction()` for coroutines |
 | `WaitForKill` / `WaitForPosition` / `WaitForElapsedLoops` | Planned | Deferred from the awaitables work. `WaitForKill` can build on the disposal hook that work added; the two playhead waits still need a per-tick registry of pending waits |
 | Improved safe-mode reporting | Candidate | Collected per-frame diagnostics |

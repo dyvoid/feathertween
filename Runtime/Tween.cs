@@ -67,7 +67,13 @@ namespace dyvoid.FeatherTween
 		/// <summary>Rewinds to the start (including the initial delay) and plays forward.</summary>
 		public void Restart() => TweenOps.Restart(id, generation);
 
-		/// <summary>Flips playback direction mid-flight; delays are part of the timeline and are traversed backward too.</summary>
+		/// <summary>Plays forward from the current playhead: turns around a reversed tween, resumes a paused one, and wakes one resting at its start. No-op when already at the end.</summary>
+		public void PlayForward() => TweenOps.PlayForward(id, generation);
+
+		/// <summary>Plays backward from the current playhead, including from the end after completion. Rests at the start as <c>Completed</c>, firing <c>OnRewind</c> and not <c>OnComplete</c>; an infinite tween wraps and never rests. Needs <c>SetAutoKill(false)</c> to be playable again after resting. No-op when already at the start.</summary>
+		public void PlayBackward() => TweenOps.PlayBackward(id, generation);
+
+		/// <summary>Flips playback direction; a completed tween turns around from the end it rests on. A paused one stays paused. Delays are part of the timeline and are traversed backward too. See <see cref="PlayForward"/>/<see cref="PlayBackward"/> for an absolute direction.</summary>
 		public void Reverse() => TweenOps.Reverse(id, generation);
 
 		/// <summary>Jumps to the end of the final cycle, applies end values, and fires <c>OnComplete</c>.</summary>

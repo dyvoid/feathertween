@@ -114,6 +114,34 @@ namespace dyvoid.FeatherTween.Tests.Performance
 		}
 
 		[Test]
+		public void PlayForwardBackward_RoundTrips_ZeroManagedAlloc()
+		{
+			var t = FT.FromTo(noopSetter, 0f, 1f, 0.3f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetAutoKill(false)
+				.Start();
+			Warmup(120);
+			RoundTrip(t);
+
+			var before = GC.GetAllocatedBytesForCurrentThread();
+			for (var i = 0; i < 50; i++)
+			{
+				RoundTrip(t);
+			}
+			var delta = GC.GetAllocatedBytesForCurrentThread() - before;
+
+			Assert.That(delta, Is.Zero, $"Turning a tween around allocated {delta} bytes; must be zero.");
+		}
+
+		private static void RoundTrip(Tween t)
+		{
+			t.PlayBackward();
+			Warmup(20);
+			t.PlayForward();
+			Warmup(20);
+		}
+
+		[Test]
 		public void Tick_AfterKillRealloc_ZeroManagedAlloc()
 		{
 			SpawnManualTweens(1000);

@@ -35,3 +35,5 @@ With delays now part of the timeline (a reversed finite tween counts its initial
 - **`EveryLoop` delay**: lives inside each cycle slot, so backward playback passes through the previous cycle's delay region (holding the last written value, status `Delayed`) before wrapping a full `delay + duration` slot at 0.
 
 The wrap applies only to backward motion; finite tweens still clamp at playhead 0 (inside the delay, status `Delayed`).
+
+**Superseded in part by [ADR 0015](0015-resting-at-the-start.md) (2026-12-22)**: a finite tween no longer holds at playhead 0 as `Delayed` or `Playing`; it rests there as `Completed`. The infinite-loop wrap is unchanged, and applies to tweens only: an infinite sequence rests at its start.
