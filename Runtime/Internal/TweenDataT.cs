@@ -330,6 +330,7 @@ namespace dyvoid.FeatherTween.Internal
 			double cycleSlot = everyLoop ? (delay + (double)duration) : Math.Max(duration, 1e-9);
 			double firstDelayOffset = everyLoop ? 0d : delay;
 
+			var previousTime = localTime;
 			localTime += dt * dir;
 
 			// CompleteAtCycleStart while still in cycle 0: there is no lower
@@ -351,6 +352,28 @@ namespace dyvoid.FeatherTween.Internal
 				InvokeOnRewind();
 				Status = TweenStatus.Completed;
 				InvokeOnComplete();
+				return;
+			}
+
+			// Backward out of a finite tween's content into its leading delay
+			// (both delay types put cycle 0's content start at localTime ==
+			// delay). The delay itself writes nothing, so the start value has to
+			// be rendered on the way in, or the tween rests on whatever the last
+			// tick before the crossing happened to sample.
+			if (dir < 0 && loopCount > 0 && !stopAtStartBoundary
+				&& delay > 0f && previousTime > delay && localTime <= delay)
+			{
+				if (!RenderStart())
+				{
+					return;
+				}
+				FireRewinds(lastCycleIndex);
+				lastCycleIndex = 0;
+				if (localTime < 0d)
+				{
+					localTime = 0d;
+				}
+				Status = TweenStatus.Delayed;
 				return;
 			}
 
@@ -447,7 +470,8 @@ namespace dyvoid.FeatherTween.Internal
 			}
 			else if (dir < 0 && cycleIndex < lastCycleIndex)
 			{
-				InvokeOnRewind();
+				// A stop completes at the first boundary it crosses.
+				FireRewinds(stopAtStartBoundary ? 1 : lastCycleIndex - cycleIndex);
 				lastCycleIndex = cycleIndex;
 				if (stopAtStartBoundary)
 				{
@@ -601,6 +625,32 @@ namespace dyvoid.FeatherTween.Internal
 				{
 					InvokeOnUpdate(easedT);
 				}
+			}
+		}
+
+		// Renders the first sample of cycle 0. Returns false when the write
+		// killed the tween.
+		private bool RenderStart()
+		{
+			FireStartIfPending();
+			var easedT = EaseInCycle(0, 0f);
+			if (setter != null)
+			{
+				GetCycleEnds(0, out var cycleFrom, out var cycleTo);
+				if (!ApplySetter(interpolator.Lerp(cycleFrom, cycleTo, easedT)))
+				{
+					return false;
+				}
+			}
+			InvokeOnUpdate(easedT);
+			return true;
+		}
+
+		private void FireRewinds(int count)
+		{
+			for (var i = 0; i < count; i++)
+			{
+				InvokeOnRewind();
 			}
 		}
 

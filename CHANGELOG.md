@@ -62,6 +62,10 @@ stability promise gets made.
 
 ### Fixed
 
+- A finite tween reversed out of its content into its delay (`FirstLoop` or `EveryLoop`) never wrote
+  its start value: it rested on the last sample before the crossing.
+- A backward tick that crossed several cycle boundaries of a tween fired `OnRewind` once instead of
+  once per boundary, as sequences and `Seek(fireCallbacks: true)` already did.
 - A `SetAutoKill(false)` tween that had completed fired `OnKill` when its target was destroyed. A
   completed record now disposes without callbacks, as `Kill()` and `SetLink` already did.
 - `Complete()` / `Kill(true)` on a sequence that killed itself during the walk (a destroyed child
