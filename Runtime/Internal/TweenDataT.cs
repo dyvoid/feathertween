@@ -377,18 +377,29 @@ namespace dyvoid.FeatherTween.Internal
 			var previousTime = localTime;
 			localTime += dt * dir;
 
-			if (dir < 0 && localTime <= delay)
+			// CompleteAtCycleStart: settle where the current cycle's content
+			// starts, before an EveryLoop delay or the cycle below is entered.
+			if (dir < 0 && stopAtStartBoundary)
 			{
-				// Both delay types put cycle 0's content start at
-				// localTime == delay. CompleteAtCycleStart settles there; without
-				// it a finite tween still counts the delay back down and rests at
-				// playhead 0 (ADR 0015). An infinite tween wraps instead, below.
-				var stopping = stopAtStartBoundary && (loopCount > 0 || lastCycleIndex == 0);
-				if (stopping || loopCount > 0)
+				var cycleStart = cycleSlot * lastCycleIndex + delay;
+				if (localTime <= cycleStart)
 				{
-					StepIntoStart(previousTime, stopping);
+					localTime = cycleStart;
+					if (RenderCycleStart(lastCycleIndex))
+					{
+						RestAtStart(explicitStop: true);
+					}
 					return;
 				}
+			}
+
+			// Both delay types put cycle 0's content start at localTime == delay.
+			// A finite tween counts that delay back down and rests at playhead 0
+			// (ADR 0015). An infinite tween wraps instead, below.
+			if (dir < 0 && loopCount > 0 && localTime <= delay)
+			{
+				StepIntoStart(previousTime);
+				return;
 			}
 
 			if (loopCount < 0)
@@ -491,15 +502,8 @@ namespace dyvoid.FeatherTween.Internal
 			}
 			else if (dir < 0 && cycleIndex < lastCycleIndex)
 			{
-				// A stop completes at the first boundary it crosses.
-				FireRewinds(stopAtStartBoundary ? 1 : lastCycleIndex - cycleIndex);
+				FireRewinds(lastCycleIndex - cycleIndex);
 				lastCycleIndex = cycleIndex;
-				if (stopAtStartBoundary)
-				{
-					completed = true;
-					tInCycle = 0f;
-					localTime = firstDelayOffset + cycleSlot * cycleIndex + (everyLoop ? delay : 0d);
-				}
 			}
 
 			Status = inDelay ? TweenStatus.Delayed : TweenStatus.Playing;
@@ -651,42 +655,34 @@ namespace dyvoid.FeatherTween.Internal
 		}
 
 		// Backward arrival at or before cycle 0's content start.
-		private void StepIntoStart(double previousTime, bool stopping)
+		private void StepIntoStart(double previousTime)
 		{
 			// Only on the way in: the delay itself writes nothing.
-			var crossed = previousTime > delay;
-			if ((crossed || stopping) && !RenderStart())
+			if (previousTime > delay && !RenderCycleStart(0))
 			{
 				return;
 			}
 			FireRewinds(lastCycleIndex);
 			lastCycleIndex = 0;
 
-			if (stopping)
-			{
-				localTime = delay;
-			}
-			else if (localTime > 0d)
+			if (localTime > 0d)
 			{
 				Status = TweenStatus.Delayed;
 				return;
 			}
-			else
-			{
-				localTime = 0d;
-			}
-			RestAtStart(stopping);
+			localTime = 0d;
+			RestAtStart(explicitStop: false);
 		}
 
-		// Renders the first sample of cycle 0. Returns false when the write
+		// Renders the first sample of a cycle. Returns false when the write
 		// killed the tween.
-		private bool RenderStart()
+		private bool RenderCycleStart(int cycleIndex)
 		{
 			FireStartIfPending();
-			var easedT = EaseInCycle(0, 0f);
+			var easedT = EaseInCycle(cycleIndex, 0f);
 			if (setter != null)
 			{
-				GetCycleEnds(0, out var cycleFrom, out var cycleTo);
+				GetCycleEnds(cycleIndex, out var cycleFrom, out var cycleTo);
 				if (!ApplySetter(interpolator.Lerp(cycleFrom, cycleTo, easedT)))
 				{
 					return false;
