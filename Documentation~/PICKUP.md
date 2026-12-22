@@ -3,7 +3,7 @@
 Where the last session left off. Update this when you stop, so the next session starts with context instead of archaeology.
 Keep this file short and current, prune stale detail. Git history is the archive.
 
-Last updated: 2026-12-22 (reversible tweens and group time scale on `claude/trusting-dirac-pigh8m`, no PR yet)
+Last updated: 2026-12-22 (reversible tweens and group time scale on `claude/trusting-dirac-pigh8m`, PR #12 against `develop`)
 
 ## Current position
 
@@ -19,12 +19,13 @@ Last updated: 2026-12-22 (reversible tweens and group time scale on `claude/trus
 ## This session (2026-12-22, reversible tweens and scoped pause)
 
 On `claude/trusting-dirac-pigh8m`, cut from `develop`; from the "reversible tweens and scoped pause"
-proposal. Three commits, each with tests:
+proposal, PR #12 against `develop`. Each change has tests:
 
 - **Fix**: reversing a finite tween into its delay never wrote the start value.
 - **`PlayForward()` / `PlayBackward()`**, and a backward playhead rests at its start as `Completed`
   (ADR 0015). Settles the old open question about infinite sequences: they rest, they do not wrap.
 - **`SetGroup` + `FT.SetTimeScale(group, scale)`** (ADR 0016).
+- **Fix**: `CompleteAtCycleStart()` on a looping tween settled one cycle too low and jumped.
 
 Not built, notes in ROADMAP: retargeting (needs an ADR on what `PlayBackward()` returns to) and UI
 Toolkit shortcuts.
@@ -126,8 +127,8 @@ pending-wait registry the engine lacks.
 
 ## Test status
 
-- Compile-check harness, run locally 2026-12-22 on `claude/trusting-dirac-pigh8m`: 329 EditMode
-  tests green, release leg (`FEATHERTWEEN_RELEASE`) 316 green, doc check and compile check green.
+- Compile-check harness, run locally 2026-12-22 on `claude/trusting-dirac-pigh8m`: 336 EditMode
+  tests green, release leg (`FEATHERTWEEN_RELEASE`) 323 green, doc check and compile check green.
   Awaitables have **not** been exercised in real Unity — the stub `Awaitable` is a no-op, so
   `WaitForCompletion()`'s real completion is untested.
 - The harness **can** run in this container: `apt-get update && apt-get install -y dotnet-sdk-8.0`
@@ -156,9 +157,6 @@ pending-wait registry the engine lacks.
   start value; `Complete()` / `Kill(true)` and an `EveryLoop` delay hold write the end value
   outright. The two disagree only for such eases. Pick one (DOTween rests on `ease(1)`); wants a
   decision, not a patch.
-- `CompleteAtCycleStart()` on a multi-cycle *tween* settles on the start value of the cycle below the
-  boundary it crossed; a sequence settles on the boundary itself. Same thing for `Restart` loops, but
-  a `Yoyo` or `Incremental` tween visibly jumps. Found 2026-12-22; not fixed.
 - A zero-duration child crossed *backward* re-applies its end value (`SeekTo` on a zero-length
   timeline always samples t = 1); GSAP restores the start value there. Niche; not fixed.
 - Performance tests require the consuming project to install `com.unity.test-framework.performance` (test-only dependency).

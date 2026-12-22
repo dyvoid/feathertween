@@ -69,6 +69,9 @@ stability promise gets made.
 
 ### Fixed
 
+- `CompleteAtCycleStart()` on a looping tween settled on the start of the cycle *below* the boundary
+  it reached, so a `Yoyo`, `Rewind` or `Incremental` tween jumped. It now settles on the start of the
+  current cycle, as sequences do; with an `EveryLoop` delay it stops before re-entering that delay.
 - A finite tween reversed out of its content into its delay (`FirstLoop` or `EveryLoop`) never wrote
   its start value: it rested on the last sample before the crossing.
 - A backward tick that crossed several cycle boundaries of a tween fired `OnRewind` once instead of

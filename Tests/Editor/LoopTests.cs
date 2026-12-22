@@ -370,6 +370,78 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(v, Is.EqualTo(0f).Within(1e-3f), "settles on the start value");
 		}
 
+		// Cycle 1 of a 0 -> 1 tween starts at 1 for Yoyo/Rewind/Incremental and at 0
+		// for Restart. It used to settle on the start of cycle 0 instead.
+		[TestCase(LoopType.Restart, 4, 0f)]
+		[TestCase(LoopType.Yoyo, 4, 1f)]
+		[TestCase(LoopType.Rewind, 4, 1f)]
+		[TestCase(LoopType.Incremental, 4, 1f)]
+		[TestCase(LoopType.Yoyo, -1, 1f)]
+		public void CompleteAtCycleStart_SettlesOnTheStartOfTheCurrentCycle(LoopType loopType, int loops, float expected)
+		{
+			var v = 0f;
+			var rewinds = 0;
+			var completes = 0;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(loops, loopType)
+				.SetAutoKill(false)
+				.OnRewind(() => rewinds++)
+				.OnComplete(() => completes++)
+				.Start();
+
+			FeatherTweenRunner.ManualTick(1.1);
+			t.PlayBackward();
+			t.CompleteAtCycleStart();
+			FeatherTweenRunner.ManualTick(0.2);
+
+			Assert.That(t.Status, Is.EqualTo(TweenStatus.Completed));
+			Assert.That(v, Is.EqualTo(expected).Within(1e-4f));
+			Assert.That(rewinds, Is.EqualTo(1));
+			Assert.That(completes, Is.EqualTo(1));
+
+			t.PlayBackward();
+			FeatherTweenRunner.ManualTick(0.25);
+			Assert.That(v, Is.EqualTo(0.75f).Within(1e-4f), "continues into the cycle below");
+			Assert.That(rewinds, Is.EqualTo(1), "the boundary is not crossed twice");
+		}
+
+		[Test]
+		public void CompleteAtCycleStart_LargeTick_StopsAtTheFirstBoundary()
+		{
+			var v = 0f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(4, LoopType.Incremental)
+				.SetAutoKill(false)
+				.Start();
+
+			FeatherTweenRunner.ManualTick(3.5);
+			t.PlayBackward();
+			t.CompleteAtCycleStart();
+			FeatherTweenRunner.ManualTick(10.0);
+			Assert.That(v, Is.EqualTo(3f).Within(1e-4f));
+		}
+
+		[Test]
+		public void CompleteAtCycleStart_EveryLoopDelay_SettlesBeforeTheDelay()
+		{
+			var v = 0f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(3, LoopType.Restart)
+				.SetDelay(0.5f, DelayType.EveryLoop)
+				.SetAutoKill(false)
+				.Start();
+
+			FeatherTweenRunner.ManualTick(2.25); // cycle 1, 0.25 into its content
+			t.PlayBackward();
+			t.CompleteAtCycleStart();
+			FeatherTweenRunner.ManualTick(0.3);
+			Assert.That(t.Status, Is.EqualTo(TweenStatus.Completed));
+			Assert.That(v, Is.EqualTo(0f));
+		}
+
 		// --- Reverse through delay (phase 1.15): the delay is part of the
 		// timeline; a reversed tween counts it back down before playhead 0. ---
 
