@@ -66,11 +66,42 @@ namespace dyvoid.FeatherTween
 			FeatherTweenRunner.SetPhaseTimeScale(phase, scale);
 		}
 
-		/// <summary>The current playback rate of one phase (see <see cref="SetTimeScale"/>).</summary>
+		/// <summary>The current playback rate of one phase (see <see cref="SetTimeScale(UpdatePhase, float)"/>).</summary>
 		public static float GetTimeScale(UpdatePhase phase)
 		{
 			FeatherTweenRunner.EnsureInitialized();
 			return FeatherTweenRunner.GetPhaseTimeScale(phase);
+		}
+
+		/// <summary>
+		/// Playback rate of every root tween and sequence started with <c>SetGroup(group)</c>,
+		/// including ones started later. 0 freezes the group: nothing is written and no callback
+		/// fires until it is raised again, while <c>Status</c> and separately paused members stay as
+		/// they are. Composes with the global, phase and per-tween scales, and governs
+		/// <c>ignoreTimeScale</c> tweens too. Negative values throw.
+		/// </summary>
+		public static void SetTimeScale(object group, float scale)
+		{
+			if (group == null)
+			{
+				throw new ArgumentNullException(nameof(group), "[FeatherTween] SetTimeScale requires a group key.");
+			}
+			if (!(scale >= 0f))
+			{
+				throw new ArgumentOutOfRangeException(nameof(scale), "[FeatherTween] Group time scale cannot be negative or NaN.");
+			}
+			FeatherTweenRunner.EnsureInitialized();
+			TimeScaleGroup.SetScale(group, scale);
+		}
+
+		/// <summary>The current playback rate of a group; 1 when it was never set.</summary>
+		public static float GetTimeScale(object group)
+		{
+			if (group == null)
+			{
+				throw new ArgumentNullException(nameof(group), "[FeatherTween] GetTimeScale requires a group key.");
+			}
+			return TimeScaleGroup.GetScale(group);
 		}
 
 		// Scratch for bulk-op snapshots: ops mutate the lists they iterate

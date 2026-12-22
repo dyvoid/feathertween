@@ -65,6 +65,7 @@ namespace dyvoid.FeatherTween.Internal
 			}
 
 			byTarget.Clear();
+			TimeScaleGroup.Reset();
 			targetListPool.Clear();
 			pendingPoolReturns.Clear();
 			TweenDataPoolRegistry.ClearAll();
@@ -128,6 +129,7 @@ namespace dyvoid.FeatherTween.Internal
 			newData.SelfId = id;
 			data[id] = newData;
 			AddToActiveList(id, newData.Phase);
+			newData.JoinGroup();
 			AddToTargetMap(id, newData.Target);
 		}
 
@@ -166,6 +168,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				RemoveFromActiveList(id, freed.Phase);
 				RemoveFromTargetMap(id, freed.Target);
+				freed.LeaveGroup();
 				data[id] = null;
 			}
 			generations[id] = unchecked(generations[id] + 1);

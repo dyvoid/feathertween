@@ -44,6 +44,10 @@ stability promise gets made.
 - **`PlayForward()` / `PlayBackward()`** on `Tween` and `Sequence`: set an absolute direction and
   continue from the current playhead, including after completion, so one tween can drive motion that
   turns around at any moment. Zero-alloc.
+- **`SetGroup(object)`** on `TweenBuilder<T>` and `SequenceBuilder`, with **`FT.SetTimeScale(group, scale)`**
+  and `FT.GetTimeScale(group)`: a playback rate for part of the game
+  ([ADR 0016](Documentation~/adr/0016-group-time-scale.md)). Scale 0 freezes the group, including
+  tweens started into it later, without touching tweens paused separately. Root-level, like `SetLink`.
 - **`await tween` / `await sequence`**, with no dependency on UniTask *or* `UnityEngine.Awaitable`:
   `GetAwaiter()` on `Tween`, `Sequence`, `TweenBuilder<T>` and `SequenceBuilder` returns FeatherTween's
   own `TweenAwaiter` struct, so the same code compiles with or without UniTask in the project

@@ -37,11 +37,13 @@ Status values: `Candidate` — idea worth tracking; `Planned` — decision made,
 | Zero-alloc target-capture overloads for all callbacks | Candidate | Extend beyond `OnComplete` / `OnKill` |
 | `SetLink(GameObject, LinkBehavior)` | Done | `KillOnDestroy`, `KillOnDisable`, `PauseOnDisable`, `PauseOnDisableResumeOnEnable`, `RestartOnEnable`; covers the pooled-object footgun `SetTarget` auto-kill misses (ADR 0012) |
 | Typed shortcuts expansion | Candidate | `RectTransform`, `Material`, `SpriteRenderer`, `Camera`, `Light`, `AudioSource` |
+| UI Toolkit shortcuts | Candidate | `VisualElement` translate/scale/rotate/opacity. Not a `UnityEngine.Object`, so no auto-kill on destroy; docs must point to `SetLink` on the `UIDocument`'s GameObject (check whether `KillOnDisable` is needed, as the document may rebuild its tree on re-enable) |
 | Shake / Punch shortcuts | Candidate | `ShakePosition`, `ShakeRotation`, `ShakeScale`, `PunchPosition` |
 | Extension method asmdef | Candidate | Optional `transform.Move(...)`-style wrappers |
 | Value modifiers | Planned | Optional `Func<T,T>` post-processor applied to the eased value before the setter: snap-to-grid, rounding, angle wrap, clamp |
 | `yoyoEase` | Planned | Separate optional `EaseRef` for the return leg of a Yoyo cycle |
 | `PlayForward` / `PlayBackward` | Done | Absolute direction from the current playhead, including after completion; a backward playhead rests at its start as `Completed` (ADR 0015) |
+| `SetGroup` + group time scale | Done | `FT.SetTimeScale(group, 0f)` freezes part of the game, late starters included (ADR 0016) |
 | Awaitables | Done | `await tween` via our own `TweenAwaiter` struct — no UniTask *or* `Awaitable` dependency (ADR 0013); `WaitForCompletion()` returns `Awaitable` for composition/`AsUniTask`; `ToYieldInstruction()` for coroutines |
 | `WaitForKill` / `WaitForPosition` / `WaitForElapsedLoops` | Planned | Deferred from the awaitables work. `WaitForKill` can build on the disposal hook that work added; the two playhead waits still need a per-tick registry of pending waits |
 | Improved safe-mode reporting | Candidate | Collected per-frame diagnostics |
@@ -60,7 +62,7 @@ Status values: `Candidate` — idea worth tracking; `Planned` — decision made,
 | `TweenAssetSO` | Candidate | Shared preset ScriptableObjects |
 | Keyframe tweens | Candidate | Single tween through multiple values (`A → B → C`) with per-segment ease; one slot, one handle; stays a pure function of time so Seek/Reverse/yoyo compose for free; **needs ADR first** (keyframe storage vs pooled record layout) |
 | Text / string tweening | Candidate | Typewriter reveal and number counters (TMP); needs a dedicated alloc-conscious path — `string` doesn't fit the blittable `IInterpolator<T>` core |
-| Runtime retargeting + `quickTo` | Candidate | `ChangeEndValue`/`ChangeStartValue` mid-flight (tween stays seekable) plus a GSAP `quickTo`-style reusable retargetable tween; covers follow-a-moving-target without simulation state; distinct from `invalidate` (M4), which re-reads start values |
+| Runtime retargeting + `quickTo` | Candidate | `ChangeEndValue`/`ChangeStartValue` mid-flight (tween stays seekable) plus a GSAP `quickTo`-style reusable retargetable tween; covers follow-a-moving-target without simulation state; distinct from `invalidate` (M4), which re-reads start values. Changing only the end mid-flight makes the value jump, so it has to restart from the current value, which restarts the ease and moves where `PlayBackward()` returns to; **needs ADR first** |
 
 ## M4 — GSAP parity sugar
 

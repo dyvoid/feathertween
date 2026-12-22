@@ -365,7 +365,22 @@ namespace dyvoid.FeatherTween.Internal
 					continue;
 				}
 
-				data.Step(scaledDt, unscaledDt);
+				var group = data.Group;
+				if (group == null)
+				{
+					data.Step(scaledDt, unscaledDt);
+				}
+				else
+				{
+					var groupScale = group.Scale;
+					if (groupScale == 0f)
+					{
+						// Frozen, not stepped with a zero delta: a paused group
+						// must not keep writing values or firing OnUpdate.
+						continue;
+					}
+					data.Step(scaledDt * groupScale, unscaledDt * groupScale);
+				}
 
 				if (data.Status == TweenStatus.Completed && data.AutoKill)
 				{

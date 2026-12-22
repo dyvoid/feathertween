@@ -63,6 +63,22 @@ namespace dyvoid.FeatherTween
 		}
 
 		/// <summary>
+		/// Puts the tween in a group whose playback rate is set with <c>FT.SetTimeScale(group, scale)</c>;
+		/// 0 freezes it. The key is compared with <c>Equals</c> and is separate from <c>SetTarget</c>.
+		/// Not valid on a builder that is appended into a sequence — group the outermost sequence.
+		/// </summary>
+		public TweenBuilder<T> SetGroup(object group)
+		{
+			ValidateOrThrow();
+			if (group == null)
+			{
+				throw new ArgumentNullException(nameof(group), "[FeatherTween] SetGroup requires a group key.");
+			}
+			buffer.Group = group;
+			return this;
+		}
+
+		/// <summary>
 		/// Ties the tween's lifetime to a <c>GameObject</c>'s active state. <c>SetTarget</c> auto-kill
 		/// only covers destroyed objects; a pooled object is disabled and reused, which is what
 		/// <see cref="LinkBehavior.PauseOnDisableResumeOnEnable"/> and friends handle. Not valid on a

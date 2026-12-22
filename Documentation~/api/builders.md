@@ -71,6 +71,7 @@ All of these return the builder so they can be chained.
 .SetAutoKill(bool)
 .SetRelative(bool)
 .SetTarget(object)                          // kill-filter tag; not the animation target for generic tweens
+.SetGroup(object)                           // shared playback rate: FT.SetTimeScale(group, 0f) freezes it
 .SetLink(GameObject, LinkBehavior)          // ties lifetime to a GameObject's active state
 .SetSafeMode(bool)                          // try/catch around setter + callbacks; default on in Editor
 .SetCancelOnError(bool)                     // setter exception: kill silently + OnKill; callback exception: log + cancel
@@ -86,6 +87,27 @@ All of these return the builder so they can be chained.
 | `Incremental` | every cycle adds `end - start` on top of the last landing value | treated as `Restart` |
 
 With a symmetric ease (`Linear`, `InOutQuad`, …) `Yoyo` and `Rewind` produce the same motion.
+
+## `SetGroup` — pausing part of the game
+
+```csharp
+enum Layer { Gameplay, Menu }
+
+FT.Move(enemy, target, 1f).SetGroup(Layer.Gameplay).Start();
+
+FT.SetTimeScale(Layer.Gameplay, 0f);   // pause screen up; menu tweens carry on
+FT.SetTimeScale(Layer.Gameplay, 1f);   // and back
+```
+
+- Tweens started while the group is frozen are frozen too. Tweens you or a `SetLink` paused
+  separately stay paused when the group runs again.
+- A frozen tween writes nothing and fires nothing. Its `Status` still reads `Playing`, and
+  `OnPause`/`OnPlay` do not fire. Handle calls (`Seek`, `Complete`, `Kill`) still apply.
+- Any key works: an enum value, a string, an object. Keys are compared with `Equals`. Avoid bare
+  integers: a literal `0` binds to the `UpdatePhase` overload.
+- Groups are root-level: appending a grouped builder into a sequence throws. Group the sequence.
+
+Why a rate and not a pause: [ADR 0016](../adr/0016-group-time-scale.md).
 
 ## `SetLink` — surviving object pooling
 
