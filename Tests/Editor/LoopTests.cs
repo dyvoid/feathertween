@@ -400,6 +400,51 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(v, Is.EqualTo(0.25f).Within(1e-3f), "forward again: delay replays, then content");
 		}
 
+		[TestCase(DelayType.FirstLoop)]
+		[TestCase(DelayType.EveryLoop)]
+		public void Reverse_CrossingIntoTheDelay_RendersTheExactStartValue(DelayType delayType)
+		{
+			// The delay writes nothing, so a tick that stepped over the content
+			// start left the value at the previous tick's sample.
+			var v = -1f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 0.3f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetDelay(0.2f, delayType)
+				.SetAutoKill(false)
+				.Start();
+
+			for (var i = 0; i < 5; i++)
+			{
+				FeatherTweenRunner.ManualTick(0.07);
+			}
+			Assert.That(v, Is.EqualTo(0.5f).Within(1e-3f));
+
+			t.Reverse();
+			for (var i = 0; i < 4; i++)
+			{
+				FeatherTweenRunner.ManualTick(0.07);
+			}
+			Assert.That(v, Is.EqualTo(0f));
+		}
+
+		[Test]
+		public void Reverse_LargeTick_FiresOnRewindPerBoundaryCrossed()
+		{
+			var rewinds = 0;
+			var t = FT.FromTo(_ => { }, 0f, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(4)
+				.SetAutoKill(false)
+				.OnRewind(() => rewinds++)
+				.Start();
+
+			FeatherTweenRunner.ManualTick(3.5);
+			t.Reverse();
+			FeatherTweenRunner.ManualTick(3.0);
+
+			Assert.That(rewinds, Is.EqualTo(3), "same count as three smaller ticks");
+		}
+
 		[Test]
 		public void Reverse_DuringInitialDelay_Finite_CountsDownAndHolds()
 		{
