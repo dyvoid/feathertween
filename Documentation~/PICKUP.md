@@ -3,7 +3,7 @@
 Where the last session left off. Update this when you stop, so the next session starts with context instead of archaeology.
 Keep this file short and current, prune stale detail. Git history is the archive.
 
-Last updated: 2026-12-14 (CI hardening on `task/pin-ci-actions`, PR against `develop`)
+Last updated: 2026-12-22 (reversible tweens and group time scale on `claude/trusting-dirac-pigh8m`, no PR yet)
 
 ## Current position
 
@@ -16,7 +16,27 @@ Last updated: 2026-12-14 (CI hardening on `task/pin-ci-actions`, PR against `dev
 - **M2 in flight**. `SetLink` (PR #4) and awaitables (PR #5) merged to `develop`. After the v0.2.0
   release: zero-alloc fast paths. See `Documentation~/ROADMAP.md`.
 
-## This session (2026-12-14, CI hardening)
+## This session (2026-12-22, reversible tweens and scoped pause)
+
+On `claude/trusting-dirac-pigh8m`, cut from `develop`; from the "reversible tweens and scoped pause"
+proposal. Three commits, each with tests:
+
+- **Fix**: reversing a finite tween into its delay never wrote the start value.
+- **`PlayForward()` / `PlayBackward()`**, and a backward playhead rests at its start as `Completed`
+  (ADR 0015). Settles the old open question about infinite sequences: they rest, they do not wrap.
+- **`SetGroup` + `FT.SetTimeScale(group, scale)`** (ADR 0016).
+
+Not built, notes in ROADMAP: retargeting (needs an ADR on what `PlayBackward()` returns to) and UI
+Toolkit shortcuts.
+
+**Needs a Unity pass before merge**: EditMode + PlayMode + Performance (new guard
+`PlayForwardBackward_RoundTrips_ZeroManagedAlloc`), and the Showcase transport: Reverse, let it reach
+the start, then Play and Reverse again.
+
+**Release order**: the changelog entries sit in `[Unreleased]` with the v0.2.0 work. If v0.2.0 is
+tagged first, move them to the next version.
+
+## Previous session (2026-12-14, CI hardening)
 
 On `task/pin-ci-actions`. CI-only, no package change. `ci.yml` now pins `actions/checkout` and
 `actions/setup-dotnet` to full commit SHAs (version kept as a trailing comment), sets workflow
@@ -106,8 +126,8 @@ pending-wait registry the engine lacks.
 
 ## Test status
 
-- Compile-check harness, run locally 2026-11-16 on `fix/sequence-walk-and-tick-leaks`: 285 EditMode
-  tests green, release leg (`FEATHERTWEEN_RELEASE`) 272 green, doc check and compile check green.
+- Compile-check harness, run locally 2026-12-22 on `claude/trusting-dirac-pigh8m`: 329 EditMode
+  tests green, release leg (`FEATHERTWEEN_RELEASE`) 316 green, doc check and compile check green.
   Awaitables have **not** been exercised in real Unity — the stub `Awaitable` is a no-op, so
   `WaitForCompletion()`'s real completion is untested.
 - The harness **can** run in this container: `apt-get update && apt-get install -y dotnet-sdk-8.0`
@@ -136,9 +156,9 @@ pending-wait registry the engine lacks.
   start value; `Complete()` / `Kill(true)` and an `EveryLoop` delay hold write the end value
   outright. The two disagree only for such eases. Pick one (DOTween rests on `ease(1)`); wants a
   decision, not a patch.
-- **Open API question — an infinite sequence reversed to its start holds there.** ADR 0009 makes
-  an infinite *tween* wrap backward; `SequenceData` clamps at playhead 0 and keeps `Playing`. Either
-  extend the ADR to sequences or document the difference.
+- `CompleteAtCycleStart()` on a multi-cycle *tween* settles on the start value of the cycle below the
+  boundary it crossed; a sequence settles on the boundary itself. Same thing for `Restart` loops, but
+  a `Yoyo` or `Incremental` tween visibly jumps. Found 2026-12-22; not fixed.
 - A zero-duration child crossed *backward* re-applies its end value (`SeekTo` on a zero-length
   timeline always samples t = 1); GSAP restores the start value there. Niche; not fixed.
 - Performance tests require the consuming project to install `com.unity.test-framework.performance` (test-only dependency).
