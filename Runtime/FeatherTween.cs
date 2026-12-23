@@ -182,9 +182,9 @@ namespace dyvoid.FeatherTween
 				ReturnBulk(snapshot);
 			}
 			// Recycling freed records is only safe when nothing is mid-step. From
-			// inside a callback, or from a setter/getter mid-tick (which runs
-			// outside any callback scope), the runner flushes at end of tick.
-			if (!TweenCommandQueue.InCallback && !FeatherTweenRunner.IsTicking)
+			// inside a callback, or from a setter/getter mid-tick or mid-Complete
+			// (which runs outside any callback scope), the next tick flushes.
+			if (!TweenCommandQueue.IsBusy && !FeatherTweenRunner.IsTicking)
 			{
 				TweenStore.FlushPoolReturns();
 			}

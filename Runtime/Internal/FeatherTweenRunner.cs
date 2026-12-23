@@ -161,6 +161,14 @@ namespace dyvoid.FeatherTween.Internal
 		{
 			AssertMainThread();
 			ThrowIfTicking();
+			if (double.IsNaN(deltaTime))
+			{
+				throw new ArgumentOutOfRangeException(nameof(deltaTime), "[FeatherTween] Delta time cannot be NaN.");
+			}
+			if (TweenCommandQueue.IsBusy)
+			{
+				ThrowReentrantTick();
+			}
 			var root = globalTimeScale * scaleManual;
 			var scaled = deltaTime * root;
 			rootManual.Advance(scaled, scaled);
@@ -251,11 +259,19 @@ namespace dyvoid.FeatherTween.Internal
 			finally
 			{
 				// Drains callbacks' deferred Kill/Complete/Restart/Reverse commands.
-				TweenCommandQueue.EndTick();
-				// Recycle freed records only after the drain: deferred commands may
-				// free more tweens, and nothing is mid-step anymore.
-				TweenStore.FlushPoolReturns();
-				ticking = false;
+				try
+				{
+					TweenCommandQueue.EndTick();
+				}
+				finally
+				{
+					// Reset even when a drained command threw (safe mode off):
+					// left set, it would make every later tick of every phase throw.
+					ticking = false;
+					// Recycle freed records only after the drain: deferred commands may
+					// free more tweens, and nothing is mid-step anymore.
+					TweenStore.FlushPoolReturns();
+				}
 			}
 		}
 
@@ -263,10 +279,15 @@ namespace dyvoid.FeatherTween.Internal
 		{
 			if (ticking)
 			{
-				throw new InvalidOperationException(
-					"[FeatherTween] A tick is already in progress. FT.ManualTick cannot be called from "
-					+ "inside a FeatherTween callback, setter or getter; call it from your own update loop.");
+				ThrowReentrantTick();
 			}
+		}
+
+		private static void ThrowReentrantTick()
+		{
+			throw new InvalidOperationException(
+				"[FeatherTween] A tick or handle call is already in progress. FT.ManualTick cannot be called from "
+				+ "inside a FeatherTween callback, setter or getter; call it from your own update loop.");
 		}
 
 		private static void TickActiveCore(List<int> active, double scaledDt, double unscaledDt)
@@ -317,15 +338,17 @@ namespace dyvoid.FeatherTween.Internal
 					var uo = data.Target as UnityEngine.Object;
 					if (uo == null)
 					{
+						// Queued before OnKill runs: a throwing OnKill (safe mode off)
+						// must not leave the record behind to fire again every tick.
 						// Same rule as the link kill below and TweenOps.Kill: a
 						// completed record is at its terminal value and disposes
 						// without callbacks (Documentation~/api/handles.md).
+						QueueKill(id, tickSnapshotGens[i]);
 						if (data.Status != TweenStatus.Completed)
 						{
 							data.Status = TweenStatus.Cancelled;
 							data.InvokeOnKill();
 						}
-						QueueKill(id, tickSnapshotGens[i]);
 						continue;
 					}
 				}
@@ -337,12 +360,12 @@ namespace dyvoid.FeatherTween.Internal
 					// A completed record is already at its terminal value, so it
 					// disposes without callbacks - the firing matrix in
 					// Documentation~/api/handles.md, same rule as TweenOps.Kill.
+					QueueKill(id, tickSnapshotGens[i]);
 					if (data.Status != TweenStatus.Completed)
 					{
 						data.Status = TweenStatus.Cancelled;
 						data.InvokeOnKill();
 					}
-					QueueKill(id, tickSnapshotGens[i]);
 					continue;
 				}
 
@@ -391,17 +414,26 @@ namespace dyvoid.FeatherTween.Internal
 
 		private static void FreePendingKills()
 		{
+			var error = default(FirstException);
 			for (var i = 0; i < pendingKills.Count; i++)
 			{
 				// Generation-checked: if something freed the record earlier in
 				// the tick and its slot was re-rented, the new tenant survives.
 				if (TweenStore.IsAlive(pendingKills[i], pendingKillGens[i]))
 				{
-					TweenStore.Free(pendingKills[i]);
+					try
+					{
+						TweenStore.Free(pendingKills[i]);
+					}
+					catch (Exception e)
+					{
+						error.Capture(e);
+					}
 				}
 			}
 			pendingKills.Clear();
 			pendingKillGens.Clear();
+			error.Rethrow();
 		}
 
 		private static void QueueKill(int id, uint generation)

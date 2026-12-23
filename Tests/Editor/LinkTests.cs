@@ -317,5 +317,24 @@ namespace dyvoid.FeatherTween.Tests
 				"mid-play Insert follows the build-time rule: a detached child is never polled, so the link would be dropped");
 			UnityEngine.Object.DestroyImmediate(go);
 		}
+
+		[Test]
+		public void PauseByUser_WhileInactive_StaysPausedOnEnable()
+		{
+			var go = new UnityEngine.GameObject("link");
+			var t = FT.FromTo<float>(_ => { }, 0f, 1f, 10f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLink(go, LinkBehavior.PauseOnDisableResumeOnEnable)
+				.Start();
+			go.SetActive(false);
+			FeatherTweenRunner.ManualTick(0.1);
+
+			t.Pause();
+			go.SetActive(true);
+			FeatherTweenRunner.ManualTick(0.1);
+
+			Assert.That(t.Status, Is.EqualTo(TweenStatus.Paused));
+			UnityEngine.Object.DestroyImmediate(go);
+		}
 	}
 }

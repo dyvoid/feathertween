@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,7 +7,7 @@ namespace dyvoid.FeatherTween.Internal
 	// Reentrancy guard: structural mutation (Kill / Complete / Restart /
 	// Reverse / PlayForward / PlayBackward) issued from inside a callback is deferred and executed either
 	// at end of tick (when the runner is ticking) or when the outermost
-	// callback returns (handle ops invoked outside a tick). See Documentation~/api/handles.md.
+	// handle op or callback returns (handle ops invoked outside a tick). See Documentation~/api/handles.md.
 	//
 	// Boundary-walk note (phase 1.10): commands carry no notion of playback
 	// direction or tick phase; they replay handle ops verbatim, so a
@@ -42,10 +43,15 @@ namespace dyvoid.FeatherTween.Internal
 
 		private static readonly List<Command> queue = new List<Command>(32);
 		private static int callbackDepth;
+		private static int operationDepth;
 		private static bool inTick;
 		private static bool draining;
 
 		public static bool InCallback => callbackDepth > 0;
+
+		// True while a handle op, a callback or a drain is on the stack: a record
+		// may still be in use up there, so nothing may be recycled or ticked.
+		public static bool IsBusy => callbackDepth > 0 || operationDepth > 0 || draining;
 		public static int PendingCount => queue.Count;
 
 		public static void EnterCallback()
@@ -56,7 +62,26 @@ namespace dyvoid.FeatherTween.Internal
 		public static void ExitCallback()
 		{
 			callbackDepth--;
-			if (callbackDepth == 0 && !inTick && !draining)
+			DrainIfIdle();
+		}
+
+		// Brackets a handle op that runs user code (Kill, Complete, Seek). It does
+		// not defer anything itself, it only holds the drain: a command issued by
+		// one of the op's callbacks must not run in the middle of the op.
+		public static void EnterOperation()
+		{
+			operationDepth++;
+		}
+
+		public static void ExitOperation()
+		{
+			operationDepth--;
+			DrainIfIdle();
+		}
+
+		private static void DrainIfIdle()
+		{
+			if (callbackDepth == 0 && operationDepth == 0 && !inTick && !draining)
 			{
 				Drain();
 			}
@@ -86,9 +111,12 @@ namespace dyvoid.FeatherTween.Internal
 
 		// Mid-play Sequence.Insert from inside a callback: the child is already
 		// built and detached in the store; only the entry splice is deferred.
-		public static bool TryDeferInsert(int seqId, uint seqGen, int childId, uint childGen, double time, double length, bool infinite)
+		// midWalk covers a setter or getter inserting into the very sequence that is
+		// walking its entries; splicing the array under the walk would skip entries.
+		public static bool TryDeferInsert(
+			int seqId, uint seqGen, int childId, uint childGen, double time, double length, bool infinite, bool midWalk = false)
 		{
-			if (callbackDepth == 0)
+			if (callbackDepth == 0 && !midWalk)
 			{
 				return false;
 			}
@@ -113,6 +141,7 @@ namespace dyvoid.FeatherTween.Internal
 				return;
 			}
 			draining = true;
+			var error = default(FirstException);
 			try
 			{
 				var executed = 0;
@@ -129,20 +158,31 @@ namespace dyvoid.FeatherTween.Internal
 						break;
 					}
 					var cmd = queue[i];
-					Execute(cmd);
+					try
+					{
+						Execute(cmd);
+					}
+					catch (Exception e)
+					{
+						error.Capture(e);
+					}
 				}
-				queue.Clear();
 			}
 			finally
 			{
+				// Always emptied: a command left behind would run a second time in
+				// the next drain.
+				queue.Clear();
 				draining = false;
 			}
+			error.Rethrow();
 		}
 
 		public static void Reset()
 		{
 			queue.Clear();
 			callbackDepth = 0;
+			operationDepth = 0;
 			inTick = false;
 			draining = false;
 		}

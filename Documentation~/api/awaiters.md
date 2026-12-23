@@ -40,7 +40,9 @@ compiles in a project that uses UniTask and one that does not ([ADR 0013](../adr
   calls the resumed code makes — `Kill`, `Complete`, `Restart`, `Reverse`, `PlayForward`, `PlayBackward` — are therefore deferred
   to the end of that tick, which surprises people who read `await` as "back on my own stack". For
   the same reason, `Restart(); await tween;` written inside a callback falls straight through: the
-  restart has not been applied yet when the compiler tests `IsCompleted`.
+  restart has not been applied yet when the compiler tests `IsCompleted`. For the same reason
+  `while (x) { await tween; tween.Restart(); }` never yields after the first lap and hangs the tick;
+  use `SetLoops`, or start a new tween per lap.
 - **Repeated awaits on a reusable tween accumulate.** There is no way to unregister a callback, so
   each `await` on a `SetAutoKill(false)` tween you restart in a loop leaves three spent entries behind
   forever. The continuation itself is released as soon as it fires, but the list is not. Awaiting a

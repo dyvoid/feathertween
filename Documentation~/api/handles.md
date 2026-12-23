@@ -189,13 +189,17 @@ on `OnKill` — which is exactly why the no/no/no row still resumes it. See
 
 ### Reentrancy
 
-Structural mutation invoked from inside a callback (`Kill`, `Complete`, sequence `Insert`, `Restart`, `Reverse`, `PlayForward`, `PlayBackward` on another tween or self) is **deferred** to a per-tick command buffer drained at the end of the tick. Setter calls remain synchronous so values written in callbacks land in the same frame. `Pause`, `Resume`, `Play`, `Seek` and `SetTimeScale` are not structural and also run synchronously. Reading state (`Status`, `TotalProgress`, etc.) inside a callback is allowed and reflects current state.
+Structural mutation invoked from inside a callback (`Kill`, `Complete`, sequence `Insert`, `Restart`, `Reverse`, `PlayForward`, `PlayBackward` on another tween or self) is **deferred** to a per-tick command buffer drained at the end of the tick. Outside a tick (your own code calls `Complete()`, `Kill()` or `Seek(…, true)` and a callback fires from it) the buffer drains when that outermost call is done, never in the middle of it. Setter calls remain synchronous so values written in callbacks land in the same frame. `Pause`, `Resume`, `Play`, `Seek` and `SetTimeScale` are not structural and also run synchronously. Reading state (`Status`, `TotalProgress`, etc.) inside a callback is allowed and reflects current state.
 
-Starting a new tween from a callback is immediate and safe: the runner steps a snapshot of the active list taken before the tick, so the new tween first steps on the next tick. Ticking itself is not reentrant: `FT.ManualTick` called from inside a callback, setter or getter throws `InvalidOperationException` instead of corrupting the tick in progress.
+Starting a new tween from a callback is immediate and safe: the runner steps a snapshot of the active list taken before the tick, so the new tween first steps on the next tick. Ticking itself is not reentrant: `FT.ManualTick` called from inside a callback, setter or getter throws `InvalidOperationException` instead of corrupting the tick or handle call in progress.
+
+`Seek` from a callback of the tween or sequence being stepped replaces that step: nothing else of it is rendered or fired, and playback continues from the sought position.
 
 `AppendCallback` and `AddPause` callbacks are callbacks like any other: the same deferral applies.
 
-Setters and getters are not callbacks: they run outside the deferral scope, so a structural call made from one applies immediately. Keep them to value reads and writes. A setter that kills its own tween, or the sequence the tween plays in, ends the step there: `OnKill` is the last thing that fires.
+Setters and getters are not callbacks: they run outside the deferral scope, so a structural call made from one applies immediately. Keep them to value reads and writes. A setter that kills or completes its own tween, or the sequence the tween plays in, ends the step there: `OnKill` or `OnComplete` is the last thing that fires. The one exception is `Sequence.Insert` into the sequence being walked, which waits like it does from a callback.
+
+With safe mode off, an exception leaves through the call that ran the tick. It costs that tick, not the engine: records already killed or completed are still freed, deferred commands still run once, and the next tick proceeds.
 
 ## Seek
 

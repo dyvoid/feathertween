@@ -13,6 +13,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
+			data.ReleaseLinkPause();
 			if (data.Status == TweenStatus.Paused)
 			{
 				data.Status = TweenStatus.Playing;
@@ -33,6 +34,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
+			data.ReleaseLinkPause();
 			if (data.Status == TweenStatus.Playing || data.Status == TweenStatus.Delayed)
 			{
 				data.Status = TweenStatus.Paused;
@@ -47,6 +49,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
+			data.ReleaseLinkPause();
 			if (data.Status == TweenStatus.Paused)
 			{
 				data.Status = TweenStatus.Playing;
@@ -116,6 +119,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
+			data.ReleaseLinkPause();
 			switch (data.Status)
 			{
 				case TweenStatus.Completed:
@@ -155,22 +159,37 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
-			var alreadyCompleted = data.Status == TweenStatus.Completed;
-			if (!alreadyCompleted)
+			TweenCommandQueue.EnterOperation();
+			try
 			{
-				data.ForceComplete();
-				if (data.Status == TweenStatus.Cancelled)
+				try
 				{
-					return; // safe-mode error killed (and freed) it mid-walk
+					if (data.Status == TweenStatus.Completed)
+					{
+						return;
+					}
+					data.ForceComplete();
+					if (data.IsTerminal)
+					{
+						return; // killed or completed by its own setter or callback
+					}
+					// It lands on the end whichever way it was travelling.
+					data.Direction = 1;
+					data.Status = TweenStatus.Completed;
+					data.InvokeOnComplete();
 				}
-				// It lands on the end whichever way it was travelling.
-				data.Direction = 1;
-				data.Status = TweenStatus.Completed;
-				data.InvokeOnComplete();
+				finally
+				{
+					// Not when a setter threw on the way: it never completed.
+					if (data.AutoKill && data.Status == TweenStatus.Completed)
+					{
+						TweenStore.Free(data);
+					}
+				}
 			}
-			if (data.AutoKill)
+			finally
 			{
-				TweenStore.Free(id);
+				TweenCommandQueue.ExitOperation();
 			}
 		}
 
@@ -179,12 +198,24 @@ namespace dyvoid.FeatherTween.Internal
 		// from inside callbacks.
 		public static void Seek(int id, uint gen, double seconds, bool fireCallbacks)
 		{
+			if (double.IsNaN(seconds))
+			{
+				throw new System.ArgumentOutOfRangeException(nameof(seconds), "[FeatherTween] Seek time cannot be NaN.");
+			}
 			var data = TweenStore.Get(id, gen);
 			if (data == null || data.Status == TweenStatus.Disposed)
 			{
 				return;
 			}
-			data.SeekTo(seconds, fireCallbacks);
+			TweenCommandQueue.EnterOperation();
+			try
+			{
+				data.SeekTo(seconds, fireCallbacks);
+			}
+			finally
+			{
+				TweenCommandQueue.ExitOperation();
+			}
 		}
 
 		// Negative scale rejected: direction is owned by PlayForward/PlayBackward/Reverse
@@ -217,30 +248,47 @@ namespace dyvoid.FeatherTween.Internal
 				return;
 			}
 
-			// Kill on an already-Completed tween: transition to Disposed, no
-			// callbacks — the tween is at its terminal value (Documentation~/api/handles.md).
-			if (data.Status == TweenStatus.Completed)
+			// Whoever cancelled it is still on the stack, has fired OnKill and owns
+			// the free (e.g. FT.Kill(target) from the tween's own OnKill).
+			if (data.Status == TweenStatus.Cancelled)
 			{
-				TweenStore.Free(id);
 				return;
 			}
 
-			if (complete && data.Status != TweenStatus.Cancelled)
+			TweenCommandQueue.EnterOperation();
+			try
 			{
-				data.ForceComplete();
-				if (data.Status == TweenStatus.Cancelled)
+				// Kill on an already-Completed tween: transition to Disposed, no
+				// callbacks — the tween is at its terminal value (Documentation~/api/handles.md).
+				if (data.Status == TweenStatus.Completed)
 				{
-					return; // safe-mode error killed (and freed) it mid-walk
+					return;
 				}
-				data.Status = TweenStatus.Completed;
-				data.InvokeOnComplete();
+				if (!complete)
+				{
+					data.Status = TweenStatus.Cancelled;
+					data.InvokeOnKill();
+					return;
+				}
+				data.ForceComplete();
+				if (!data.IsTerminal)
+				{
+					data.Status = TweenStatus.Completed;
+					data.InvokeOnComplete();
+				}
 			}
-			else
+			finally
 			{
-				data.Status = TweenStatus.Cancelled;
-				data.InvokeOnKill();
+				// Also when a callback threw: a killed record must never outlive the call.
+				try
+				{
+					TweenStore.Free(data);
+				}
+				finally
+				{
+					TweenCommandQueue.ExitOperation();
+				}
 			}
-			TweenStore.Free(id);
 		}
 	}
 }
