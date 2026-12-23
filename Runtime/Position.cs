@@ -53,18 +53,29 @@ namespace dyvoid.FeatherTween
 			{
 				throw new ArgumentException("Label cannot be null or empty.", nameof(label));
 			}
+			ThrowIfNaN(offset);
 			return new Position(PositionKind.Label, offset, label);
+		}
+
+		private static void ThrowIfNaN(float offset)
+		{
+			if (float.IsNaN(offset))
+			{
+				throw new ArgumentOutOfRangeException(nameof(offset), "Position offset cannot be NaN.");
+			}
 		}
 
 		/// <summary>The end of the most recently added child (plus <paramref name="offset"/> seconds).</summary>
 		public static Position AfterPrevious(float offset = 0f)
 		{
+			ThrowIfNaN(offset);
 			return new Position(PositionKind.AfterPrevious, offset, null);
 		}
 
 		/// <summary>The start of the most recently added child (plus <paramref name="offset"/> seconds).</summary>
 		public static Position WithPrevious(float offset = 0f)
 		{
+			ThrowIfNaN(offset);
 			return new Position(PositionKind.WithPrevious, offset, null);
 		}
 	}

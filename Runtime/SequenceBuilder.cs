@@ -502,6 +502,16 @@ namespace dyvoid.FeatherTween
 			start += absorb;
 			if (start < 0d)
 			{
+				// The child was already built into a store slot, but no entry owns it.
+				var child = TweenStore.Get(id, gen);
+				if (child is SequenceData nested)
+				{
+					nested.DisposeUnstarted();
+				}
+				else if (child != null)
+				{
+					TweenStore.Free(child);
+				}
 				throw new ArgumentOutOfRangeException(
 					nameof(position), "Position resolves to a negative time.");
 			}
