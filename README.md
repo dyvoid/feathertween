@@ -18,7 +18,7 @@ FeatherTween is distributed as a UPM package.
 1. In `Window > Package Manager`, choose **Add package from git URL** and enter
    `https://github.com/dyvoid/feathertween.git` (append `#v0.1.0` to pin a release tag), or clone the
    repository into your project's `Packages/` folder as an embedded package. There is no scoped registry.
-2. Open `Window > Package Manager > FeatherTween > Samples` and import **Showcase** — a guided tour of the whole feature set as one scrubbable, captioned timeline with a player panel.
+2. Open `Window > Package Manager > FeatherTween > Samples` and import **Showcase** — a guided tour of the whole feature set as one scrubbable, captioned timeline with a player panel. Open its `Showcase` scene and press Play.
 
 Running FeatherTween's own test suites additionally requires consumer-project setup
 (`testables` plus a test-only performance package): see [`Documentation~/guides/testing.md`](Documentation~/guides/testing.md).

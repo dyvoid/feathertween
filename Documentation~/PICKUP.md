@@ -51,6 +51,12 @@ Found but not changed, all niche:
 - `FT.ResumeAll()` also resumes tweens whose linked object is inactive.
 - A `SetGroup` tween that is the only member of an unscaled group allocates 32 bytes per start.
 
+## Also 2026-12-23 (Showcase scene)
+
+Stacked on the review pass. The Showcase now ships `Showcase.unity` plus `.meta` files, so it runs by
+opening the scene. The scene was written outside the editor. **Needs a Unity pass before merge**: re-import
+the sample, open the scene, no missing scripts or console errors, Play runs the tour.
+
 ## Previous session (2026-12-22, reversible tweens and scoped pause)
 
 On `claude/trusting-dirac-pigh8m`, cut from `develop`; from the "reversible tweens and scoped pause"
