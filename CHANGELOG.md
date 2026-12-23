@@ -36,6 +36,13 @@ stability promise gets made.
   matching `SetLoops(-1)` at `Start()`. It used to walk millions of loop boundaries per tick.
 - **Time inputs reject `NaN`** (`duration`, delays, intervals, insert/label/pause times, time
   scales) with `ArgumentOutOfRangeException`, as they already did negative values.
+- **Outside a tick, structural calls from a callback now wait for the outermost `Kill`, `Complete` or
+  `Seek` to finish.** They used to run as soon as the callback returned, in the middle of that call.
+  *Migration*: `seq.Kill()` from an `AppendCallback` no longer cuts a running `seq.Complete()` short;
+  the sequence completes first, exactly as it already did inside a tick.
+- **`FT.ManualTick` also throws from a callback or setter that fires outside a tick**, as documented.
+- **`Quaternion` interpolator: `Subtract(a, b)` is `Inverse(b) * a`** (ADR 0008 amendment).
+  *Migration*: only code calling the interpolator directly is affected; `SetRelative` is unchanged.
 - **Mid-play `Sequence.Insert` throws on a child carrying `SetLink`**, matching build-time
   composition. The link used to be dropped silently. *Migration*: link the sequence itself.
 
@@ -69,6 +76,43 @@ stability promise gets made.
 
 ### Fixed
 
+- With safe mode off, an exception from a deferred command (`other.Kill()` in a callback, whose
+  `OnKill` throws) stopped every phase from ever ticking again, and commands that had already run were
+  replayed later. A throwing getter could do the same with safe mode on.
+- With safe mode off, a throwing `OnKill` left its record in the store: on a destroyed target or link it
+  fired again every tick and blocked every tween after it, and awaits on it never resumed.
+- `Kill()` / `Complete()` could free an unrelated tween that a callback had started into the same slot.
+- `OnKill` / `OnComplete` fired twice when a tween's own callback killed or completed it again, e.g.
+  `OnKill(() => FT.Kill(target))`, and when a setter completed its own tween.
+- `FT.KillAll()` or `FT.ManualTick` from user code running inside a `Complete()` or `Seek()` recycled
+  the record still in use.
+- A tween with an `EveryLoop` delay ended on the wrong value (a `Yoyo` on the far end, a single cycle on
+  its last mid-flight sample) unless the last tick landed exactly on the end.
+- An infinite `Yoyo` / `Rewind` tween played backward jumped from start to end every cycle, and any
+  infinite tween played backward froze after a tick longer than its cycle (ADR 0009 addendum).
+- `Incremental` loops on a `Quaternion` missed their end value unless start and end shared an axis.
+- `int` tweens missed end values above 2^24 and overflowed near `int.MaxValue`.
+- A zero-duration tween never completed when one tick carried it more than about 2 s past its start.
+- `Pause()` from `OnRewind` or while entering a delay backward was undone in the same step.
+- `Seek()` from a tween's or sequence's own callback was overwritten by the rest of that step.
+- An exception from an interpolator, a custom ease, or a sequence child's getter escaped safe mode and
+  blocked the rest of the phase every tick.
+- `Restart()`, `Play()` and `RestartOnEnable` on a reversed sequence kept travelling backward, so it came
+  straight back to rest instead of playing.
+- A nested sequence could miss the end of its window by a rounding error: its last callback and
+  `OnComplete` never fired and `OnKill` did.
+- Mid-play `Insert` that extended a looping sequence teleported the playhead to another cycle.
+- Destroyed targets were not noticed on a backward or yoyo leg, where the setter kept being called.
+- `Insert` on a sequence from one of its children's callbacks during `Complete()` skipped later children.
+- `Complete()` / `Kill(true)` halted at an `AddPause` inside a nested sequence.
+- `FT.Kill(target, complete: true)` wrote wrong end values to sequence children not reached yet.
+- A zero-duration child crossed backward stayed applied; a callback or pause at time 0 fired only on the
+  first pass of a `Yoyo` sequence.
+- `Pause()` on a tween its link had already paused did not stop `PauseOnDisableResumeOnEnable` from
+  resuming it.
+- Tweens and time scales from play mode carried on in edit mode after pressing Stop.
+- `SequenceBuilder.Insert` with a position resolving to a negative time leaked the child's store slot.
+- `Seek`, `FT.ManualTick` and `Position` offsets reject `NaN` like every other time input.
 - `CompleteAtCycleStart()` on a looping tween settled on the start of the cycle *below* the boundary
   it reached, so a `Yoyo`, `Rewind` or `Incremental` tween jumped. It now settles on the start of the
   current cycle, as sequences do; with an `EveryLoop` delay it stops before re-entering that delay.
