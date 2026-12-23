@@ -34,11 +34,11 @@ now, where a future session could undo it by accident:
   resting start value from a target someone moved (ADR 0007 addendum).
 - **Cleanup loops finish before rethrowing** (`FirstException`); safe mode off is the player default.
 
-**Unity pass** (6000.3.26f1, 2026-12-23): the Showcase looked right to Pieter at `b5012d4`. Pressing Stop drops
-play-mode tweens, but the first version also dropped tweens `[ExecuteAlways]` objects start in their edit-mode
-`OnEnable`, which runs before `EnteredEditMode`. Fixed with `TweenStore.DropPlayMode()`, which only drops slots
-allocated in play mode. **Still needed before merge**: rerun that check on the fix, plus the EditMode, PlayMode and
-Performance suites.
+**Unity pass done** (6000.3.26f1, 2026-12-23). All suites green at `af5261a`: EditMode 418, Performance 14,
+PlayMode 5. The Showcase looked right to Pieter at `b5012d4`. Pressing Stop drops play-mode tweens, including ones
+started in `OnDisable`/`OnDestroy` during teardown, and keeps tweens that `[ExecuteAlways]` objects start in their
+edit-mode `OnEnable`. That `OnEnable` runs before `EnteredEditMode`, so never reset the whole store there; use
+`TweenStore.DropPlayMode()`.
 
 Decided by Pieter on 2026-12-23: `AddPause` in a nested sequence is rejected at build time, and a `Restart` loop
 played backward not retracing `To`/relative children is a documented limit (`api/sequences.md`).
@@ -55,8 +55,7 @@ Found but not changed, all niche:
 ## Also 2026-12-23 (Showcase scene)
 
 Same branch. The Showcase now ships `FeatherTweenShowcase.unity` plus `.meta` files, so it runs by
-opening the scene. The scene was written outside the editor. **Needs a Unity pass before merge**: re-import
-the sample, open the scene, no missing scripts or console errors, Play runs the tour.
+opening the scene. The scene was written outside the editor. It opens and runs in Unity.
 
 ## Previous session (2026-12-22, reversible tweens and scoped pause)
 
