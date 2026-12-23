@@ -3,7 +3,7 @@
 Where the last session left off. Update this when you stop, so the next session starts with context instead of archaeology.
 Keep this file short and current, prune stale detail. Git history is the archive.
 
-Last updated: 2026-12-22 (reversible tweens and group time scale on `claude/trusting-dirac-pigh8m`, PR #12 against `develop`)
+Last updated: 2026-12-23 (fourth review pass on `fix/review-pass-4`, PR against `develop`)
 
 ## Current position
 
@@ -16,7 +16,41 @@ Last updated: 2026-12-22 (reversible tweens and group time scale on `claude/trus
 - **M2 in flight**. `SetLink` (PR #4) and awaitables (PR #5) merged to `develop`. After the v0.2.0
   release: zero-alloc fast paths. See `Documentation~/ROADMAP.md`.
 
-## This session (2026-12-22, reversible tweens and scoped pause)
+## This session (2026-12-23, fourth review pass)
+
+On `fix/review-pass-4`. Four rounds of whole-codebase review by fresh agents, fixing after each, until a
+round found nothing major. What changed and what to migrate: CHANGELOG `[Unreleased]`. How it works
+now, where a future session could undo it by accident:
+
+- **Handle ops hold the command drain** (`TweenCommandQueue.EnterOperation`). Outside a tick, commands
+  deferred by a callback run after the outermost `Kill`/`Complete`/`Seek`, not in the middle of it.
+  `KillFromAppendCallback_DuringComplete` pinned the old timing and was rewritten for this.
+- **Free through the record** (`TweenStore.Free(TweenData)`, `Freed`) after user code ran, never by
+  slot id: the slot can have a new tenant.
+- **A step or walk can be replaced from inside** (`moveVersion`, `walkVersion`). After any callback or
+  setter, check before touching the playhead again. The sequence playhead is committed before entries
+  run, and children take their delta from their own `WindowTime`.
+- **Cleanup loops finish before rethrowing** (`FirstException`); safe mode off is the player default.
+
+**Needs a Unity pass before merge** (the harness cannot cover it): EditMode, PlayMode and Performance
+suites; the Showcase start to finish plus its transport and Replay after the end; and the new
+`EnteredEditMode` reset: start an endless target-less tween in play mode, press Stop, it must stop, and
+edit-mode tweens started by `[ExecuteAlways]` objects on that transition must still run.
+
+Found but not changed, all need a decision or are niche:
+
+- **`AddPause` in a nested sequence** halts only the nested one while the parent plays on, and nothing can
+  resume it. Halt the root, or reject it when nesting?
+- **A `Restart`-loop sequence played backward** re-samples `To`/relative children in earlier cycles from the
+  current value, so they do not retrace the forward pass. Needs per-cycle endpoints or a documented limit.
+- `PrependCallback` runs after what already sits at time 0; `Prepend(a).Join(b)` puts `b` after `a`.
+- With safe mode off, an `await` on a `SetAutoKill(false)` tween parks if the tween's own `OnComplete` throws.
+- `SetLoops(-1)` on a zero-duration sequence never ends; durations and time scales accept infinity;
+  `FromTo(...).From()` animates to `default`; ease parameter 0 means "default", not 0.
+- `FT.ResumeAll()` also resumes tweens whose linked object is inactive.
+- A `SetGroup` tween that is the only member of an unscaled group allocates 32 bytes per start.
+
+## Previous session (2026-12-22, reversible tweens and scoped pause)
 
 On `claude/trusting-dirac-pigh8m`, cut from `develop`; from the "reversible tweens and scoped pause"
 proposal, PR #12 against `develop`. Each change has tests:
@@ -127,8 +161,8 @@ pending-wait registry the engine lacks.
 
 ## Test status
 
-- Compile-check harness, run locally 2026-12-22 on `claude/trusting-dirac-pigh8m`: 336 EditMode
-  tests green, release leg (`FEATHERTWEEN_RELEASE`) 323 green, doc check and compile check green.
+- Compile-check harness, run locally 2026-12-23 on `fix/review-pass-4`: 406 EditMode tests
+  green, release leg (`FEATHERTWEEN_RELEASE`) 390 green, doc check and compile check green.
   Awaitables have **not** been exercised in real Unity — the stub `Awaitable` is a no-op, so
   `WaitForCompletion()`'s real completion is untested.
 - The harness **can** run in this container: `apt-get update && apt-get install -y dotnet-sdk-8.0`
