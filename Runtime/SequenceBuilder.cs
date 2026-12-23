@@ -439,7 +439,7 @@ namespace dyvoid.FeatherTween
 			return this;
 		}
 
-		/// <summary>Halts the playhead when it reaches <paramref name="time"/> going forward; resume with <c>Resume()</c> or a seek.</summary>
+		/// <summary>Halts the playhead when it reaches <paramref name="time"/> going forward; resume with <c>Resume()</c> or a seek. Outermost sequence only: nesting a builder that contains a pause throws.</summary>
 		public SequenceBuilder AddPause(float time, Action onPause = null)
 		{
 			ValidateOrThrow();
@@ -452,7 +452,7 @@ namespace dyvoid.FeatherTween
 			return this;
 		}
 
-		/// <summary>Halts the playhead at a <see cref="Position"/> (label references may resolve at <see cref="Start"/>).</summary>
+		/// <summary>Halts the playhead at a <see cref="Position"/> (label references may resolve at <see cref="Start"/>). Outermost sequence only: nesting a builder that contains a pause throws.</summary>
 		public SequenceBuilder AddPause(Position position, Action onPause = null)
 		{
 			ValidateOrThrow();
@@ -637,6 +637,16 @@ namespace dyvoid.FeatherTween
 				SequenceBuilderBufferPool.Return(childBuffer);
 				throw new InvalidOperationException(
 					"[FeatherTween] SetGroup is not valid on a nested sequence; group the outermost sequence.");
+			}
+
+			// A nested sequence has no handle, so nothing could resume it once the
+			// pause halted it, and the parent would play on without it.
+			if (childBuffer.HasPause)
+			{
+				childBuffer.ClearEntries(clearLabels: true);
+				SequenceBuilderBufferPool.Return(childBuffer);
+				throw new InvalidOperationException(
+					"[FeatherTween] AddPause is not valid in a nested sequence; add the pause to the outermost sequence.");
 			}
 
 			if (!childBuffer.PhaseExplicit)

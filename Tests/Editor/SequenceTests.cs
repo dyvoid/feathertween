@@ -1026,16 +1026,59 @@ namespace dyvoid.FeatherTween.Tests
 		}
 
 		[Test]
-		public void Complete_CrossesAPauseInANestedSequence()
+		public void AddPause_InANestedSequence_Throws([Values(0, 1, 2, 3)] int composition)
+		{
+			var killed = false;
+			var inner = FT.Sequence()
+				.Append(FT.FromTo(x => { }, 0f, 1f, 1f).OnKill(() => killed = true))
+				.AddPause(0.5f);
+			var outer = ManualSequence().Append(FT.FromTo(x => { }, 0f, 1f, 1f));
+
+			Assert.That(
+				() =>
+				{
+					switch (composition)
+					{
+						case 0: outer.Append(inner); break;
+						case 1: outer.Join(inner); break;
+						case 2: outer.Prepend(inner); break;
+						default: outer.Insert(0.5f, inner); break;
+					}
+				},
+				Throws.InvalidOperationException.With.Message.Contains("outermost sequence"));
+			Assert.That(killed, Is.False, "the rejected child never started");
+
+			// The parent builder is untouched and still usable.
+			Assert.That(outer.Start().Duration, Is.EqualTo(1f));
+		}
+
+		[Test]
+		public void AddPause_AtADeferredLabel_InANestedSequence_Throws()
+		{
+			var inner = FT.Sequence()
+				.AddPause(Position.AtLabel("later"))
+				.AppendInterval(1f)
+				.AddLabel("later", 0.5f);
+
+			Assert.That(() => ManualSequence().Append(inner), Throws.InvalidOperationException);
+		}
+
+		[Test]
+		public void AddPause_OnTheOutermostSequence_HaltsNestedChildrenAndResumes()
 		{
 			var v = 0f;
 			var s = ManualSequence()
-				.Append(FT.Sequence().Append(FT.FromTo(x => v = x, 0f, 1f, 1f)).AddPause(0.5f))
+				.Append(FT.Sequence().Append(FT.FromTo(x => v = x, 0f, 1f, 1f).SetEase(Easing.Linear())))
+				.AddPause(0.5f)
 				.Start();
 
-			s.Complete();
+			FeatherTweenRunner.ManualTick(0.75);
+			Assert.That(s.Status, Is.EqualTo(TweenStatus.Paused));
+			Assert.That(v, Is.EqualTo(0.5f).Within(1e-5f));
 
-			Assert.That(v, Is.EqualTo(1f));
+			s.Resume();
+			FeatherTweenRunner.ManualTick(0.25);
+			Assert.That(v, Is.EqualTo(0.75f).Within(1e-5f));
 		}
 
 		[Test]

@@ -49,6 +49,9 @@ stability promise gets made.
   *Migration*: only code calling the interpolator directly is affected; `SetRelative` is unchanged.
 - **Mid-play `Sequence.Insert` throws on a child carrying `SetLink`**, matching build-time
   composition. The link used to be dropped silently. *Migration*: link the sequence itself.
+- **Nesting a sequence that contains an `AddPause` throws `InvalidOperationException`.** The pause used to
+  freeze only the nested sequence, with no way to resume it, while the parent played on. *Migration*: put
+  the `AddPause` on the outermost sequence at the matching time.
 
 ### Added
 
@@ -108,7 +111,6 @@ stability promise gets made.
 - Mid-play `Insert` that extended a looping sequence teleported the playhead to another cycle.
 - Destroyed targets were not noticed on a backward or yoyo leg, where the setter kept being called.
 - `Insert` on a sequence from one of its children's callbacks during `Complete()` skipped later children.
-- `Complete()` / `Kill(true)` halted at an `AddPause` inside a nested sequence.
 - An `FT.From` / `.From()` child of a sequence stood still at its start value from the third cycle of a `Yoyo`
   loop, and after `PlayBackward()` then `PlayForward()`; after a `Restart()` midway it stopped short of its end.
   It took its own value for the new end (ADR 0007 addendum).

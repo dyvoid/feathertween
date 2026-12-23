@@ -46,6 +46,7 @@ public readonly struct Position
 - `Insert(time: t)` with `t < 0` throws. The sequence's own delay is the only way to defer.
 - `Insert(time: t)` with `t > current duration` extends the sequence's duration to `t + child.duration`.
 - `Start()` on an empty sequence produces a zero-duration `Sequence` that completes on its first tick. A zero-duration sequence that does have entries (callbacks, zero-duration tweens) fires them on that tick.
+- `AddPause` belongs on the outermost sequence. Nesting a builder that contains one throws: a nested sequence has no handle, so nothing could resume it. Place the pause on the parent at the matching time instead.
 - A zero-length child (a zero-duration tween, an empty nested sequence) fires when the playhead **reaches** its position, like a callback, including at the very end of the timeline.
 - A looping sequence crosses a cycle boundary when the playhead **leaves** it. A tick that lands exactly on a boundary therefore fires that boundary's `OnStepComplete` (or `OnRewind`, travelling backward) on the next tick that moves; the final boundary fires with completion as usual.
 - Mid-play insertion: a `Sequence` handle's `Insert(time, child)` accepts new children at any position. If the position is before the playhead, the child will not tick until `Restart`, a loop wrap or a backward pass revisits that range. An insert that extends a looping sequence lengthens every cycle; the playhead stays at the same point of the current one. A child carrying `SetLink` throws, as it does at build time.
@@ -57,7 +58,7 @@ public readonly struct Position
 
 ## Nesting
 
-A sequence can contain tweens, other sequences, callbacks, intervals, labels, and pauses. Inserted children get `autoKill = false`. A child tween's `FirstLoop` delay is absorbed into its start time; a nested sequence keeps its own delay at the front of its window, and seeking or reversing the parent accounts for it. Infinite-loop children keep the `-1` sentinel internally; sequence duration math treats them as infinite.
+A sequence can contain tweens, other sequences, callbacks, intervals, and labels, plus pauses if it is the outermost one. Inserted children get `autoKill = false`. A child tween's `FirstLoop` delay is absorbed into its start time; a nested sequence keeps its own delay at the front of its window, and seeking or reversing the parent accounts for it. Infinite-loop children keep the `-1` sentinel internally; sequence duration math treats them as infinite.
 
 ## Reverse and yoyo
 

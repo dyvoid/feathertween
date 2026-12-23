@@ -156,6 +156,21 @@ namespace dyvoid.FeatherTween.Internal
 		public int EntryCount => entries.Count;
 		public double Duration => Math.Max(cursor, maxEnd);
 
+		public bool HasPause
+		{
+			get
+			{
+				for (var i = 0; i < entries.Count; i++)
+				{
+					if (entries[i].Kind == SequenceChildKind.Pause)
+					{
+						return true;
+					}
+				}
+				return false;
+			}
+		}
+
 		public SequenceBuilderBuffer()
 		{
 			leakId = LeakDetector.Register();

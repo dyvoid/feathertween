@@ -44,10 +44,6 @@ namespace dyvoid.FeatherTween.Internal
 		// Killed by its cancel policy, which an enclosing sequence may share.
 		private bool cancelledByPolicy;
 
-		// Set by a parent that is force-completing: an AddPause in here must not
-		// halt a walk whose whole point is to reach the end.
-		private bool crossPauses;
-
 		// True while the entry array is being walked and must not be spliced.
 		public bool IsWalking => walkDepth > 0;
 
@@ -210,7 +206,7 @@ namespace dyvoid.FeatherTween.Internal
 			bool stopRequested;
 			try
 			{
-				if (!AdvanceTo(target, fire: true, haltOnPause: !crossPauses, out paused))
+				if (!AdvanceTo(target, fire: true, haltOnPause: true, out paused))
 				{
 					return; // killed itself mid-walk, or a Seek/Restart took over
 				}
@@ -695,7 +691,7 @@ namespace dyvoid.FeatherTween.Internal
 						}
 						break;
 					case SequenceChildKind.Tween:
-						StepChildForward(ref e, next, fire, haltOnPause, version);
+						StepChildForward(ref e, next, fire, version);
 						break;
 				}
 			}
@@ -792,7 +788,7 @@ namespace dyvoid.FeatherTween.Internal
 		}
 
 		// Callers check Interrupted afterwards.
-		private void StepChildForward(ref SequenceChildEntry e, double next, bool fire, bool haltOnPause, int version)
+		private void StepChildForward(ref SequenceChildEntry e, double next, bool fire, int version)
 		{
 			// A zero-length window (a zero-duration tween, an empty nested
 			// sequence) has no interior to be "inside of": it fires when the
@@ -849,14 +845,6 @@ namespace dyvoid.FeatherTween.Internal
 					// Summed deltas can leave the child a rounding error short of
 					// its end, and no later step would come. It drops overshoot.
 					childDelta += 1e-6 * (1d + e.Length);
-				}
-				if (child is SequenceData nested)
-				{
-					nested.crossPauses = !haltOnPause;
-					if (!haltOnPause && nested.Status == TweenStatus.Paused)
-					{
-						nested.Status = TweenStatus.Playing;
-					}
 				}
 				var status = child.Status;
 				if (status == TweenStatus.Playing || status == TweenStatus.Delayed)

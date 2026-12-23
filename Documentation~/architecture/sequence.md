@@ -14,7 +14,7 @@ All signatures accept builders, never started handles.
 - `Join(child)` — parallel with most-recently-appended child: child `_start` = previous child's `_start` (same start time, not same end time). If the previous child was itself a `Join`'d child, both share the original appended child's `_start`. Accepts `TweenBuilder<T>` or `SequenceBuilder`.
 - `Prepend(child)` / `PrependInterval` / `PrependCallback` — `Prepend` accepts `TweenBuilder<T>` or `SequenceBuilder`
 - `AddLabel(string, float)` / `AddLabel(string, Position)`
-- `AddPause(float time | Position, Action? onPause = null)` — zero-duration child with `isPause` flag, halts playhead when reached
+- `AddPause(float time | Position, Action? onPause = null)` — zero-duration child with `isPause` flag, halts playhead when reached; outermost sequence only
 - `Clear(bool labels = false)`
 - `SetLoops(int count, LoopType loopType)` — sequence-level looping (ships in phase 1.10 with the `AdvanceTo` boundary walk; loop wrap is a boundary crossing)
 
@@ -40,7 +40,8 @@ There are no alias names (former `Chain`/`Group` were removed in the ADR 0011 co
 
 ## Nesting rules
 
-- A sequence can contain tweens, sequences, callbacks, intervals, labels, pauses.
+- A sequence can contain tweens, sequences, callbacks, intervals, labels, and, when it is the outermost one, pauses.
+- `AddPause` in a nested sequence throws at `Append/Insert/Join/Prepend`, like `SetLink` and `SetGroup`: a child has no status of its own for a handle to resume. Halting the root instead was considered and left out: the parent would have to stop at the exact pause time through nested loops and backward walks. It can be added later without breaking anyone.
 - Inserted children get `autoKill = false`. A tween child's `FirstLoop` delay is absorbed into its start time; a nested sequence keeps its delay at the front of its window, and the parent's seeks and backward walks offset into the nested timeline by it.
 - A finite looping child's window spans **all** of its cycles: `[start, start + duration × loops]` for a tween (plus `delay × loops` with an `EveryLoop` delay), `[start, start + delay + duration × loops]` for a nested sequence.
 - Infinite-loop children (`SetLoops(-1)`) keep the `-1` sentinel internally; sequence duration math treats them as `∞`. The sequence's own duration is the max of finite children's window ends; an infinite child does not extend the sequence's reported `Duration`.
