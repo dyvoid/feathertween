@@ -30,6 +30,8 @@ now, where a future session could undo it by accident:
 - **A step or walk can be replaced from inside** (`moveVersion`, `walkVersion`). After any callback or
   setter, check before touching the playhead again. The sequence playhead is committed before entries
   run, and children take their delta from their own `WindowTime`.
+- **A re-snapped `From` child compares two reads of its target** (`TweenDataT.Capture`) to tell its own
+  resting start value from a target someone moved (ADR 0007 addendum).
 - **Cleanup loops finish before rethrowing** (`FirstException`); safe mode off is the player default.
 
 **Needs a Unity pass before merge** (the harness cannot cover it): EditMode, PlayMode and Performance
@@ -37,12 +39,11 @@ suites; the Showcase start to finish plus its transport and Replay after the end
 `EnteredEditMode` reset: start an endless target-less tween in play mode, press Stop, it must stop, and
 edit-mode tweens started by `[ExecuteAlways]` objects on that transition must still run.
 
-Found but not changed, all need a decision or are niche:
+Decided by Pieter on 2026-12-23: `AddPause` in a nested sequence is rejected at build time, and a `Restart` loop
+played backward not retracing `To`/relative children is a documented limit (`api/sequences.md`).
 
-- **`AddPause` in a nested sequence** halts only the nested one while the parent plays on, and nothing can
-  resume it. Halt the root, or reject it when nesting?
-- **A `Restart`-loop sequence played backward** re-samples `To`/relative children in earlier cycles from the
-  current value, so they do not retrace the forward pass. Needs per-cycle endpoints or a documented limit.
+Found but not changed, all niche:
+
 - `PrependCallback` runs after what already sits at time 0; `Prepend(a).Join(b)` puts `b` after `a`.
 - With safe mode off, an `await` on a `SetAutoKill(false)` tween parks if the tween's own `OnComplete` throws.
 - `SetLoops(-1)` on a zero-duration sequence never ends; durations and time scales accept infinity;

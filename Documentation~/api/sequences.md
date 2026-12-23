@@ -63,3 +63,10 @@ A sequence can contain tweens, other sequences, callbacks, intervals, and labels
 ## Reverse and yoyo
 
 Sequence reverse and yoyo follow the rules in the parent-sequence model. See [handles.md](handles.md) for the control surface and [architecture/sequence.md](../architecture/sequence.md) for the internal design.
+
+**`Restart` loops do not retrace captured start values.** `To` and `SetRelative` children read their
+start (and relative end) from the target when a cycle enters them, and only the latest capture is kept. Going
+backward into an earlier cycle replays that latest one: a relative `+10` child looped three times plays
+0 → 10 → 20 → 30, then backward 30 → 20 three times, and rests at 20 instead of 0. `Incremental` behaves the same,
+since a sequence treats it as `Restart`. Within one cycle, and with `Yoyo` or `Rewind`, reversing retraces as
+expected. If a `Restart` loop has to play backward, give its children fixed endpoints with `FT.FromTo(...)`.
