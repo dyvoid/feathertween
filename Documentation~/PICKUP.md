@@ -3,15 +3,17 @@
 Where the last session left off. Update this when you stop, so the next session starts with context instead of archaeology.
 Keep this file short and current, prune stale detail. Git history is the archive.
 
-Last updated: 2026-12-23 (fourth review pass on `fix/review-pass-4`, PR against `develop`)
+Last updated: 2026-12-23 (0.2.0 release commit on `task/release-0.2.0`)
 
 ## Current position
 
 - **Milestone**: M1 **closed**. v0.1.0 tagged on `main` 2026-07-18.
 - **Versioning** (decided 2026-09-20, policy in `git-strategy.md`): pre-1.0, **minor versions may
-  break**; the 0.1.0 stability promise is withdrawn. `develop` carries `0.2.0-dev`; the release
-  commit drops the suffix. Release per coherent chunk — `v0.2.0` is `SetLink` + awaitables together.
-  Both are on `develop`; tag once the review PR below lands and the Showcase has had its editor pass.
+  break**; the 0.1.0 stability promise is withdrawn. Release per coherent chunk — `v0.2.0` is
+  `SetLink` + awaitables together.
+- **Release 0.2.0 is prepared, not yet tagged**: `package.json` reads `0.2.0` and the changelog section
+  is dated. Left: CI green on that commit, fast-forward `main`, tag `v0.2.0`. Then set `develop` to
+  `0.3.0-dev` and open a new `[Unreleased]` section.
 - **Branching**: `main` tracks the last release and stays the default/landing branch; `develop` is the integration branch and the base for task branches. See `Documentation~/git-strategy.md`.
 - **M2 in flight**. `SetLink` (PR #4) and awaitables (PR #5) merged to `develop`. After the v0.2.0
   release: zero-alloc fast paths. See `Documentation~/ROADMAP.md`.
@@ -19,7 +21,7 @@ Last updated: 2026-12-23 (fourth review pass on `fix/review-pass-4`, PR against 
 ## This session (2026-12-23, fourth review pass)
 
 On `fix/review-pass-4`. Four rounds of whole-codebase review by fresh agents, fixing after each, until a
-round found nothing major. What changed and what to migrate: CHANGELOG `[Unreleased]`. How it works
+round found nothing major. What changed and what to migrate: CHANGELOG `[0.2.0]`. How it works
 now, where a future session could undo it by accident:
 
 - **Handle ops hold the command drain** (`TweenCommandQueue.EnterOperation`). Outside a tick, commands
@@ -33,6 +35,10 @@ now, where a future session could undo it by accident:
 - **A re-snapped `From` child compares two reads of its target** (`TweenDataT.Capture`) to tell its own
   resting start value from a target someone moved (ADR 0007 addendum).
 - **Cleanup loops finish before rethrowing** (`FirstException`); safe mode off is the player default.
+
+**"Unconsumed TweenBuilder leaked" in the EditMode log is expected**: 17 warnings, all from tests that never
+start a builder on purpose (16 from tests asserting a throw, 1 from the leak-warning test). GC timing decides
+which later test the log shows them under. Traced per test with a forced GC on 2026-12-23.
 
 **Unity pass done** (6000.3.26f1, 2026-12-23). All suites green at `af5261a`: EditMode 418, Performance 14,
 PlayMode 5. The Showcase looked right to Pieter at `b5012d4`. Pressing Stop drops play-mode tweens, including ones
@@ -75,9 +81,6 @@ Toolkit shortcuts.
 `PlayForwardBackward_RoundTrips_ZeroManagedAlloc`), and the Showcase transport: Reverse, let it reach
 the start, then Play and Reverse again.
 
-**Release order**: the changelog entries sit in `[Unreleased]` with the v0.2.0 work. If v0.2.0 is
-tagged first, move them to the next version.
-
 ## Previous session (2026-12-14, CI hardening)
 
 On `task/pin-ci-actions`. CI-only, no package change. `ci.yml` now pins `actions/checkout` and
@@ -98,7 +101,7 @@ benchmarks. Left alone on purpose: ADRs, CHANGELOG history, comparison/influence
 ## Previous session (2026-11-16, third review pass)
 
 On `fix/sequence-walk-and-tick-leaks` (PR against `develop`). Each fix has a regression test that
-fails on the old code. Details and migration notes in CHANGELOG `[Unreleased]`.
+fails on the old code. Details and migration notes in CHANGELOG `[0.2.0]`.
 
 - **Sequence walk**: a tick landing exactly on a cycle boundary skipped the crossing, so later
   cycles played nothing (now crossed on departure, tracked by `SequenceData.entriesCycle`); a

@@ -16,7 +16,7 @@ FeatherTween is distributed as a UPM package.
 > listed in [`CHANGELOG.md`](CHANGELOG.md) with a migration note. Pin a tag if you need stability.
 
 1. In `Window > Package Manager`, choose **Add package from git URL** and enter
-   `https://github.com/dyvoid/feathertween.git` (append `#v0.1.0` to pin a release tag), or clone the
+   `https://github.com/dyvoid/feathertween.git` (append `#v0.2.0` to pin a release tag), or clone the
    repository into your project's `Packages/` folder as an embedded package. There is no scoped registry.
 2. Open `Window > Package Manager > FeatherTween > Samples` and import **Showcase** — a guided tour of the whole feature set as one scrubbable, captioned timeline with a player panel. Open its `FeatherTweenShowcase` scene and press Play.
 

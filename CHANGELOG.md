@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 is listed here under `### Changed` or `### Removed` with a migration note. `1.0.0` is where the
 stability promise gets made.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-23
 
 ### Changed
 
@@ -49,6 +49,11 @@ stability promise gets made.
   *Migration*: only code calling the interpolator directly is affected; `SetRelative` is unchanged.
 - **Mid-play `Sequence.Insert` throws on a child carrying `SetLink`**, matching build-time
   composition. The link used to be dropped silently. *Migration*: link the sequence itself.
+- **A finite tween, or any sequence, reversed to its start is now `Completed`**
+  ([ADR 0015](Documentation~/adr/0015-resting-at-the-start.md)): auto-kill frees it and
+  awaits resume. `OnRewind` fires, `OnComplete` does not. It used to stay `Playing` at 0 forever.
+  `Reverse()` on a completed one now turns it around instead of doing nothing. *Migration*: call
+  `SetAutoKill(false)` on anything meant to go back and forth.
 - **Nesting a sequence that contains an `AddPause` throws `InvalidOperationException`.** The pause used to
   freeze only the nested sequence, with no way to resume it, while the parent played on. *Migration*: put
   the `AddPause` on the outermost sequence at the matching time.
@@ -176,6 +181,8 @@ stability promise gets made.
   until their next use.
 - Installing the PlayerLoop hooks strips any already present first, so a phase can never be hooked
   twice.
+- Showcase: the play/pause button keeps its place and meaning after the timeline is scrubbed to its end,
+  and Replay works once the timeline has completed.
 
 ## [0.1.0] - 2026-07-18
 

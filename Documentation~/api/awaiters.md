@@ -1,6 +1,6 @@
 # Awaiters and `TweenSettings`
 
-Awaiting an animation ships as of `0.2.0-dev`. `TweenSettings` (the second half of this page) is
+Awaiting an animation ships as of `0.2.0`. `TweenSettings` (the second half of this page) is
 still **planned** M2 surface and will not compile yet.
 
 ## `await` — no dependency on anything
