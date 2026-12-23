@@ -130,6 +130,23 @@ namespace dyvoid.FeatherTween
 			bulkPool.Push(snapshot);
 		}
 
+		private static void KillSnapshot(BulkSnapshot snapshot, bool complete)
+		{
+			var error = default(FirstException);
+			for (var i = 0; i < snapshot.Ids.Count; i++)
+			{
+				try
+				{
+					TweenOps.Kill(snapshot.Ids[i], snapshot.Gens[i], complete);
+				}
+				catch (Exception e)
+				{
+					error.Capture(e);
+				}
+			}
+			error.Rethrow();
+		}
+
 		/// <summary>
 		/// Kills every tween and sequence whose target is <paramref name="target"/>
 		/// (set via <c>SetTarget</c> or a typed shortcut). Sequence children with the
@@ -146,10 +163,7 @@ namespace dyvoid.FeatherTween
 			try
 			{
 				SnapshotIds(snapshot, ids);
-				for (var i = 0; i < snapshot.Ids.Count; i++)
-				{
-					TweenOps.Kill(snapshot.Ids[i], snapshot.Gens[i], complete);
-				}
+				KillSnapshot(snapshot, complete);
 			}
 			finally
 			{
@@ -172,10 +186,7 @@ namespace dyvoid.FeatherTween
 			try
 			{
 				SnapshotAllActive(snapshot);
-				for (var i = 0; i < snapshot.Ids.Count; i++)
-				{
-					TweenOps.Kill(snapshot.Ids[i], snapshot.Gens[i], complete);
-				}
+				KillSnapshot(snapshot, complete);
 			}
 			finally
 			{

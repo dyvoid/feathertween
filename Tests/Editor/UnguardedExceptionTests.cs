@@ -110,5 +110,19 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(TweenStore.FreeCount, Is.EqualTo(TweenStore.Capacity));
 			Assert.That(free, Is.LessThanOrEqualTo(TweenStore.FreeCount));
 		}
+
+		[Test]
+		public void KillAll_WithAThrowingOnKill_KillsTheRest()
+		{
+			var a = Manual().OnKill(Boom).Start();
+			var b = Manual().OnKill(Boom).Start();
+			var c = Manual().Start();
+			UnityEngine.TestTools.LogAssert.Expect(
+				UnityEngine.LogType.Exception, new System.Text.RegularExpressions.Regex("boom"));
+
+			Assert.Throws<InvalidOperationException>(() => FT.KillAll());
+
+			Assert.That(a.IsAlive || b.IsAlive || c.IsAlive, Is.False);
+		}
 	}
 }

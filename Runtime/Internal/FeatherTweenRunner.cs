@@ -388,26 +388,30 @@ namespace dyvoid.FeatherTween.Internal
 					continue;
 				}
 
-				var group = data.Group;
-				if (group == null)
+				var groupScale = 1d;
+				if (data.Group != null)
 				{
-					data.Step(scaledDt, unscaledDt);
-				}
-				else
-				{
-					var groupScale = group.Scale;
-					if (groupScale == 0f)
+					groupScale = data.Group.Scale;
+					if (groupScale == 0d)
 					{
 						// Frozen, not stepped with a zero delta: a paused group
 						// must not keep writing values or firing OnUpdate.
 						continue;
 					}
-					data.Step(scaledDt * groupScale, unscaledDt * groupScale);
 				}
 
-				if (data.Status == TweenStatus.Completed && data.AutoKill)
+				try
 				{
-					QueueKill(id, tickSnapshotGens[i]);
+					data.Step(scaledDt * groupScale, unscaledDt * groupScale);
+				}
+				finally
+				{
+					// Also when its OnComplete threw, or a command deferred earlier
+					// in the step could revive a tween that has already completed.
+					if (data.Status == TweenStatus.Completed && data.AutoKill)
+					{
+						QueueKill(id, tickSnapshotGens[i]);
+					}
 				}
 			}
 		}
