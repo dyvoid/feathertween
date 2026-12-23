@@ -6,7 +6,8 @@
 
 - `EditorRunner` — mirrors the PlayerLoop runner via `EditorApplication.update`, so tweens created
   outside play mode advance at normal speed. Runtime PlayerLoop ticks no-op in edit mode, so a
-  leftover hook after exiting play mode cannot double-advance an edit-mode tween.
+  leftover hook after exiting play mode cannot double-advance an edit-mode tween. Tweens still
+  alive when play mode ends are dropped, and time scales reset, instead of carrying on in edit mode.
 - `TweenStoreEditorBootstrap` — resets `TweenStore` on assembly reload so generation ids stay
   coherent across domain reloads and Fast Enter Play Mode.
 
