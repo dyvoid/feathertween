@@ -103,7 +103,7 @@ FT.SetTimeScale(Layer.Gameplay, 1f);   // and back
   separately stay paused when the group runs again.
 - A frozen tween writes nothing and fires nothing. Its `Status` still reads `Playing`, and
   `OnPause`/`OnPlay` do not fire. Handle calls (`Seek`, `Complete`, `Kill`) still apply.
-- Any key works: an enum value, a string, an object. Keys are compared with `Equals`. Avoid bare
+- Any key works: an enum value, a string, an object. Class instances match by reference, strings, enums and other value types by value. Avoid bare
   integers: a literal `0` binds to the `UpdatePhase` overload.
 - Groups are root-level: appending a grouped builder into a sequence throws. Group the sequence.
 

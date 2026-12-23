@@ -64,7 +64,7 @@ namespace dyvoid.FeatherTween
 
 		/// <summary>
 		/// Puts the tween in a group whose playback rate is set with <c>FT.SetTimeScale(group, scale)</c>;
-		/// 0 freezes it. The key is compared with <c>Equals</c> and is separate from <c>SetTarget</c>.
+		/// 0 freezes it. Class instances match by reference, strings and enums by value. Separate from <c>SetTarget</c>.
 		/// Not valid on a builder that is appended into a sequence — group the outermost sequence.
 		/// </summary>
 		public TweenBuilder<T> SetGroup(object group)
