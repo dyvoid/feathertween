@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using dyvoid.FeatherTween;
@@ -671,6 +672,119 @@ namespace dyvoid.FeatherTween.Tests
 
 			FeatherTweenRunner.ManualTick(0.016);
 			Assert.That(tween.IsAlive, Is.False, "still a one-cycle tween: completed on its first tick");
+		}
+
+		[TestCase(1, LoopType.Restart, 1f)]
+		[TestCase(2, LoopType.Yoyo, 0f)]
+		[TestCase(2, LoopType.Rewind, 0f)]
+		[TestCase(3, LoopType.Incremental, 3f)]
+		public void EveryLoopDelay_NaturalEnd_WritesTheEndValue(int loops, LoopType type, float expected)
+		{
+			// The final tick overshoots into what would be the next cycle's delay.
+			var v = 0f;
+			var lastUpdate = -1f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 0.3f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetDelay(0.5f, DelayType.EveryLoop)
+				.SetLoops(loops, type)
+				.OnUpdate(p => lastUpdate = p)
+				.Start();
+
+			for (var i = 0; i < 400 && t.IsAlive; i++)
+			{
+				FeatherTweenRunner.ManualTick(0.016);
+			}
+
+			Assert.That(t.IsAlive, Is.False);
+			Assert.That(v, Is.EqualTo(expected).Within(1e-4f));
+			Assert.That(lastUpdate, Is.EqualTo(1f));
+		}
+
+		[Test]
+		public void ZeroDuration_CompletesOnAVeryLongTick()
+		{
+			var completed = 0;
+			var t = FT.FromTo<float>(_ => { }, 0f, 1f, 0f)
+				.SetUpdate(UpdatePhase.Manual)
+				.OnComplete(() => completed++)
+				.Start();
+
+			FeatherTweenRunner.ManualTick(60);
+
+			Assert.That(completed, Is.EqualTo(1));
+			Assert.That(t.IsAlive, Is.False);
+		}
+
+		[TestCase(LoopType.Yoyo)]
+		[TestCase(LoopType.Rewind)]
+		public void InfinitePingPong_PlayedBackward_KeepsOscillating(LoopType type)
+		{
+			var v = 0f;
+			var rewinds = 0;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(-1, type)
+				.OnRewind(() => rewinds++)
+				.Start();
+			FeatherTweenRunner.ManualTick(0.35);
+			t.Reverse();
+
+			var previous = v;
+			for (var i = 0; i < 60; i++)
+			{
+				FeatherTweenRunner.ManualTick(0.1);
+				Assert.That(Math.Abs(v - previous), Is.LessThan(0.11f), $"tick {i} jumped from {previous} to {v}");
+				previous = v;
+			}
+			Assert.That(rewinds, Is.EqualTo(6), "one per boundary: 6 s backward from 0.35");
+		}
+
+		[Test]
+		public void InfiniteLoop_PlayedBackward_SurvivesATickLongerThanTheCycle()
+		{
+			var v = 0f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 0.3f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(-1)
+				.Start();
+			FeatherTweenRunner.ManualTick(0.15);
+			t.Reverse();
+
+			FeatherTweenRunner.ManualTick(5);
+			Assert.That(t.Status, Is.EqualTo(TweenStatus.Playing));
+			var before = v;
+			FeatherTweenRunner.ManualTick(0.03);
+
+			Assert.That(v, Is.EqualTo(before - 0.1f).Within(1e-3f));
+		}
+
+		[Test]
+		public void Incremental_Quaternion_FirstCycleLandsOnTheEndValue()
+		{
+			var from = UnityEngine.Quaternion.Euler(90f, 0f, 0f);
+			var to = UnityEngine.Quaternion.Euler(0f, 90f, 0f);
+			var v = from;
+			FT.FromTo(x => v = x, from, to, 1f)
+				.SetUpdate(UpdatePhase.Manual)
+				.SetLoops(1, LoopType.Incremental)
+				.Start();
+
+			FeatherTweenRunner.ManualTick(1);
+
+			Assert.That(Math.Abs(UnityEngine.Quaternion.Dot(v, to)), Is.EqualTo(1f).Within(1e-4f));
+		}
+
+		[TestCase(0, 123456789)]
+		[TestCase(0, int.MaxValue)]
+		[TestCase(int.MaxValue, int.MinValue)]
+		public void IntTween_LandsExactlyOnLargeValues(int from, int to)
+		{
+			var v = 0;
+			FT.FromTo(x => v = x, from, to, 1f).SetUpdate(UpdatePhase.Manual).Start();
+
+			FeatherTweenRunner.ManualTick(1);
+
+			Assert.That(v, Is.EqualTo(to));
 		}
 	}
 }

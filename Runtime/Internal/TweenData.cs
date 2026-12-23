@@ -56,6 +56,15 @@ namespace dyvoid.FeatherTween.Internal
 			set => selfId = value;
 		}
 
+		// Set by TweenStore.Free, cleared when the record is stored or recycled.
+		// Recycling waits until nothing is running, so code that called into user
+		// callbacks can still ask its own record whether it is alive.
+		public bool Freed { get; set; }
+
+		public bool IsTerminal => status == TweenStatus.Completed
+			|| status == TweenStatus.Cancelled
+			|| status == TweenStatus.Disposed;
+
 		// True once OnStart/OnPlay fired for the current playhead lifecycle;
 		// ResetPlayhead re-arms.
 		protected bool StartFired
@@ -78,6 +87,7 @@ namespace dyvoid.FeatherTween.Internal
 		public virtual void ResetPlayhead()
 		{
 			startFired = false;
+			direction = 1; // every reset replays forward (Restart, Play, RestartOnEnable)
 		}
 
 		public virtual void ForceComplete() { }
@@ -122,9 +132,18 @@ namespace dyvoid.FeatherTween.Internal
 			SeekTo(windowTime, fireCallbacks);
 		}
 
+		// Renders window time 0 for a playhead that crossed it backward. Unlike
+		// SeekWindow(0) this also undoes a zero-length record, whose only seek
+		// position is its end.
+		public virtual void RewindWindow(bool fireCallbacks)
+		{
+			SeekWindow(0d, fireCallbacks);
+		}
+
 		// Deferred start-value capture: root tweens resolve at Start(), sequenced
 		// children resolve when the parent playhead first crosses their window.
-		public virtual void ResolveStartValues() { }
+		// Returns false when a getter or setter error killed the record.
+		public virtual bool ResolveStartValues() => true;
 		public virtual void RearmStartValues() { }
 
 		// Called by TweenStore.Free after the slot is released; sequences use it
@@ -210,6 +229,13 @@ namespace dyvoid.FeatherTween.Internal
 		// Reference comparison, not Unity's fake-null: a destroyed link target
 		// still has to be polled, precisely so the record can be killed.
 		public bool HasLink => !ReferenceEquals(linkTarget, null);
+
+		// An explicit Play/Pause/Resume while the object is inactive takes control
+		// away from the link, so enabling the object no longer resumes.
+		public void ReleaseLinkPause()
+		{
+			linkPaused = false;
+		}
 
 		// Returns true when the link requires this record to be killed now. The
 		// runner owns the free so the kill path matches destroyed-target handling.
@@ -522,14 +548,21 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				UnityEngine.Debug.LogException(e);
 			}
-			Status = TweenStatus.Cancelled;
-			if (cancelOnError)
+			if (Freed || status == TweenStatus.Cancelled)
 			{
-				InvokeOnKill();
+				return; // it killed itself before throwing
 			}
-			if (selfId >= 0)
+			Status = TweenStatus.Cancelled;
+			try
 			{
-				TweenStore.Free(selfId);
+				if (cancelOnError)
+				{
+					InvokeOnKill();
+				}
+			}
+			finally
+			{
+				TweenStore.Free(this);
 			}
 		}
 
@@ -562,6 +595,7 @@ namespace dyvoid.FeatherTween.Internal
 			timeScale = 1f;
 			direction = 1;
 			selfId = -1;
+			Freed = false;
 			startFired = false;
 			safeMode = SafeModeDefault.Value;
 			cancelOnError = false;

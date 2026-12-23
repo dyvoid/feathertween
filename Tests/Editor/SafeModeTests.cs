@@ -251,5 +251,48 @@ namespace dyvoid.FeatherTween.Tests
 
 			Assert.That(caught, Is.InstanceOf<InvalidOperationException>());
 		}
+
+		private sealed class ThrowingInterpolator : IInterpolator<double>
+		{
+			public double Lerp(double from, double to, float t) => throw new InvalidOperationException("lerp boom");
+			public double Add(double a, double b) => a + b;
+			public double Subtract(double a, double b) => a - b;
+		}
+
+		[Test, Category("RequiresSafeMode")]
+		public void ThrowingInterpolator_KillsOnlyItsOwnTween()
+		{
+			Interpolators.Register(new ThrowingInterpolator());
+			var kills = 0;
+			var v = 0f;
+			var t = FT.FromTo<double>(_ => { }, 0d, 1d, 1f).SetUpdate(UpdatePhase.Manual)
+				.SetSafeMode(true).SetCancelOnError(true).OnKill(() => kills++).Start();
+			FT.FromTo(x => v = x, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual).Start();
+
+			FeatherTweenRunner.ManualTick(0.5);
+
+			Assert.That(kills, Is.EqualTo(1));
+			Assert.That(t.IsAlive, Is.False);
+			Assert.That(v, Is.EqualTo(0.5f).Within(1e-4f));
+		}
+
+		[Test, Category("RequiresSafeMode")]
+		public void ThrowingGetter_InASequence_KillsOnlyThatChild()
+		{
+			LogAssert.Expect(LogType.Exception, new Regex("getter boom"));
+			var v = 0f;
+			var writes = 0;
+			var s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetSafeMode(true)
+				.Append(FT.To<float>(() => throw new InvalidOperationException("getter boom"), _ => writes++, 1f, 1f).SetSafeMode(true))
+				.Join(FT.FromTo(x => v = x, 0f, 1f, 1f))
+				.Start();
+
+			FeatherTweenRunner.ManualTick(0.5);
+			FeatherTweenRunner.ManualTick(0.5);
+
+			Assert.That(writes, Is.EqualTo(0));
+			Assert.That(v, Is.EqualTo(1f));
+			Assert.That(s.IsAlive, Is.False, "completed normally");
+		}
 	}
 }

@@ -27,6 +27,11 @@ namespace dyvoid.FeatherTween.Internal
 		private bool stopAtNextBoundary;
 		private bool stopAtStartBoundary;
 
+		// Bumped whenever something repositions the playhead. A step or seek that
+		// called user code compares it to notice that a Seek issued there has
+		// replaced the position it was working from.
+		private int moveVersion;
+
 		// Incremental-loop cycle base cache. cycleIndex advances by at most 1 per
 		// step, so tracking the last base keeps GetCycleEnds O(1) amortized instead
 		// of O(cycleIndex) per frame; -1 means invalid (recompute from startValue).
@@ -156,16 +161,54 @@ namespace dyvoid.FeatherTween.Internal
 			}
 		}
 
+		// Samples and writes one value: the eased position in a cycle, or the
+		// cycle's end value outright. The interpolator and a custom ease are user
+		// code as much as the setter is, so they get the same safe-mode treatment.
+		private bool Render(int cycleIndex, float t, bool atCycleEnd, out float easedT)
+		{
+#if !FEATHERTWEEN_RELEASE
+			if (SafeMode)
+			{
+				T sample;
+				try
+				{
+					sample = Sample(cycleIndex, t, atCycleEnd, out easedT);
+				}
+				catch (Exception e)
+				{
+					easedT = 0f;
+					CancelFromError(e);
+					return false;
+				}
+				return ApplySetter(sample);
+			}
+#endif
+			return ApplySetter(Sample(cycleIndex, t, atCycleEnd, out easedT));
+		}
+
+		private T Sample(int cycleIndex, float t, bool atCycleEnd, out float easedT)
+		{
+			GetCycleEnds(cycleIndex, out var cycleFrom, out var cycleTo);
+			if (atCycleEnd)
+			{
+				easedT = 1f;
+				return cycleTo;
+			}
+			easedT = EaseInCycle(cycleIndex, t);
+			return interpolator.Lerp(cycleFrom, cycleTo, easedT);
+		}
+
 		// All value writes funnel through here. Safe mode wraps the setter in a
 		// try/catch; a throw kills the tween (CancelFromError) and the caller
 		// must stop touching it. Returns false when the tween is dead afterwards:
-		// killed by the error path, or by the setter itself - a setter runs
+		// killed by the error path, or killed or completed by the setter itself - a setter runs
 		// outside any callback scope, so a Kill() it issues (on this tween, its
 		// target, or its parent sequence) applies immediately, and nothing else
 		// may fire on the record after its OnKill.
 		// FEATHERTWEEN_RELEASE compiles the wrapper out to a bare call.
 		private bool ApplySetter(T value)
 		{
+			var before = Status;
 #if !FEATHERTWEEN_RELEASE
 			if (SafeMode)
 			{
@@ -178,21 +221,56 @@ namespace dyvoid.FeatherTween.Internal
 					CancelFromError(e);
 					return false;
 				}
-				return Status != TweenStatus.Cancelled;
+				return SurvivedSetter(before);
 			}
 #endif
 			setter(value);
-			return Status != TweenStatus.Cancelled;
+			return SurvivedSetter(before);
 		}
 
-		public override void ResolveStartValues()
+		// Seeking a completed record writes values too, so Completed only means
+		// "done" when it was not the status going in.
+		private bool SurvivedSetter(TweenStatus before)
+		{
+			return !Freed && Status != TweenStatus.Cancelled
+				&& (Status != TweenStatus.Completed || before == TweenStatus.Completed);
+		}
+
+		public override bool ResolveStartValues()
 		{
 			if (!snapPending)
 			{
-				return;
+				return true;
+			}
+#if !FEATHERTWEEN_RELEASE
+			// A sequence child resolves in the middle of a tick, where a throwing
+			// getter or interpolator would take every other tween down with it. A
+			// root tween resolves inside Start() (no slot yet): its caller gets the
+			// exception.
+			if (SafeMode && SelfId >= 0)
+			{
+				try
+				{
+					CaptureEndpoints();
+				}
+				catch (Exception e)
+				{
+					CancelFromError(e);
+					return false;
+				}
+			}
+			else
+#endif
+			{
+				CaptureEndpoints();
 			}
 			snapPending = false;
 			incrementalCacheIndex = -1;
+			return snapMode == SnapMode.None || setter == null || ApplySetter(startValue);
+		}
+
+		private void CaptureEndpoints()
+		{
 
 			// fromValue holds the pristine user-supplied value (the relative delta
 			// for None, the 'from' argument otherwise) so re-resolving after a
@@ -209,17 +287,9 @@ namespace dyvoid.FeatherTween.Internal
 				case SnapMode.From:
 					startValue = fromValue;
 					endValue = getter != null ? getter() : default;
-					if (setter != null && !ApplySetter(startValue))
-					{
-						return;
-					}
 					break;
 				case SnapMode.FromTo:
 					startValue = fromValue;
-					if (setter != null && !ApplySetter(startValue))
-					{
-						return;
-					}
 					break;
 			}
 		}
@@ -260,12 +330,12 @@ namespace dyvoid.FeatherTween.Internal
 		public override void ResetPlayhead()
 		{
 			base.ResetPlayhead();
+			moveVersion++;
 			localTime = 0d;
 			lastCycleIndex = 0;
 			stopAtNextBoundary = false;
 			stopAtStartBoundary = false;
 			incrementalCacheIndex = -1;
-			Direction = 1;
 		}
 
 		public override bool StartsDelayed()
@@ -319,6 +389,12 @@ namespace dyvoid.FeatherTween.Internal
 
 		public override void ForceComplete()
 		{
+			// A sequence child the parent has not reached yet has no endpoints.
+			if (!ResolveStartValues())
+			{
+				return;
+			}
+
 			// Sync the playhead to the completed position so a later Seek on a
 			// non-autokill tween starts from where Complete() left it (phase 1.15).
 			var everyLoop = delayType == DelayType.EveryLoop && delay > 0f;
@@ -328,13 +404,9 @@ namespace dyvoid.FeatherTween.Internal
 			localTime = firstDelayOffset + cycleSlot * completedCycles;
 
 			var finalIndex = loopCount > 0 ? loopCount - 1 : lastCycleIndex;
-			if (setter != null)
+			if (setter != null && !Render(finalIndex, 1f, atCycleEnd: true, out _))
 			{
-				GetCycleEnds(finalIndex, out _, out var cycleTo);
-				if (!ApplySetter(cycleTo))
-				{
-					return;
-				}
+				return;
 			}
 
 			// Complete()/Kill(true) fire OnStepComplete for the remaining loop
@@ -343,10 +415,6 @@ namespace dyvoid.FeatherTween.Internal
 			for (var i = 0; i < remaining; i++)
 			{
 				InvokeOnStepComplete();
-				if (Status == TweenStatus.Cancelled)
-				{
-					return; // killed from the callback (drained outside a tick)
-				}
 			}
 			if (loopCount > 0)
 			{
@@ -374,6 +442,8 @@ namespace dyvoid.FeatherTween.Internal
 			double cycleSlot = everyLoop ? (delay + (double)duration) : Math.Max(duration, 1e-9);
 			double firstDelayOffset = everyLoop ? 0d : delay;
 
+			var version = moveVersion;
+			var rewinds = 0;
 			var previousTime = localTime;
 			localTime += dt * dir;
 
@@ -412,11 +482,15 @@ namespace dyvoid.FeatherTween.Internal
 				// delay region (phase 1.15).
 				if (dir < 0 && localTime < firstDelayOffset)
 				{
-					localTime += cycleSlot;
-					if (lastCycleIndex == 0)
-					{
-						InvokeOnRewind();
-					}
+					var slots = Math.Ceiling((firstDelayOffset - localTime) / cycleSlot);
+					// Still inside the initial delay, only its edge was crossed.
+					var crossed = previousTime < firstDelayOffset ? 1d : lastCycleIndex + slots;
+					rewinds = crossed < int.MaxValue ? (int)crossed : int.MaxValue;
+					// Yoyo and Rewind alternate legs: land in a cycle of the same
+					// parity as the one walked back into, or the value jumps.
+					var odd = (loopType == LoopType.Yoyo || loopType == LoopType.Rewind) && slots % 2d != 0d;
+					localTime += cycleSlot * (odd ? slots + 1d : slots);
+					lastCycleIndex = odd ? 1 : 0;
 				}
 			}
 
@@ -432,11 +506,7 @@ namespace dyvoid.FeatherTween.Internal
 				activeLocalTime = 0d;
 			}
 
-			var cycleIndex = (int)Math.Floor(activeLocalTime / cycleSlot);
-			if (cycleIndex < 0)
-			{
-				cycleIndex = 0;
-			}
+			var cycleIndex = CycleAt(activeLocalTime, cycleSlot);
 			// Sitting exactly on a boundary, the floor above names the cycle after
 			// it, but a backward playhead is still at the end of the one before.
 			// Only visible on a zero-delta tick, e.g. PlayBackward() on a
@@ -502,34 +572,42 @@ namespace dyvoid.FeatherTween.Internal
 			}
 			else if (dir < 0 && cycleIndex < lastCycleIndex)
 			{
-				FireRewinds(lastCycleIndex - cycleIndex);
+				rewinds = lastCycleIndex - cycleIndex;
 				lastCycleIndex = cycleIndex;
 			}
+			if (completed)
+			{
+				// The overshoot reads as the delay of a cycle that will not play.
+				inDelay = false;
+			}
 
+			// Before any callback, so a Pause() issued from one is not overwritten.
 			Status = inDelay ? TweenStatus.Delayed : TweenStatus.Playing;
+			FireRewinds(rewinds);
+			if (moveVersion != version)
+			{
+				return; // a callback moved the playhead; this step's sample is stale
+			}
 
 			if (inDelay)
 			{
-				if (everyLoop && cycleIndex > 0)
+				if (cycleIndex > 0 && !Render(cycleIndex - 1, 1f, atCycleEnd: true, out _))
 				{
-					GetCycleEnds(cycleIndex - 1, out _, out var prevEnd);
-					if (!ApplySetter(prevEnd))
-					{
-						return;
-					}
+					return;
 				}
 			}
 			else
 			{
 				FireStartIfPending();
-				GetCycleEnds(cycleIndex, out var cycleFrom, out var cycleTo);
-				var easedT = EaseInCycle(cycleIndex, tInCycle);
-				var value = interpolator.Lerp(cycleFrom, cycleTo, easedT);
-				if (!ApplySetter(value))
+				if (moveVersion != version || !Render(cycleIndex, tInCycle, atCycleEnd: false, out var easedT))
 				{
 					return;
 				}
 				InvokeOnUpdate(easedT);
+				if (moveVersion != version)
+				{
+					return;
+				}
 			}
 
 			// Forward boundary crossings, including the final one on natural
@@ -555,7 +633,7 @@ namespace dyvoid.FeatherTween.Internal
 				}
 			}
 
-			if (completed)
+			if (completed && moveVersion == version)
 			{
 				if (completedByExhaustion)
 				{
@@ -588,8 +666,12 @@ namespace dyvoid.FeatherTween.Internal
 
 			// A seek before the first tick still needs start-value capture; the
 			// snapPending guard makes this a no-op when already resolved.
-			ResolveStartValues();
+			if (!ResolveStartValues())
+			{
+				return;
+			}
 
+			var version = ++moveVersion;
 			localTime = seconds;
 
 			var activeLocalTime = seconds - firstDelayOffset;
@@ -597,11 +679,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				activeLocalTime = 0d;
 			}
-			var cycleIndex = (int)Math.Floor(activeLocalTime / cycleSlot);
-			if (cycleIndex < 0)
-			{
-				cycleIndex = 0;
-			}
+			var cycleIndex = CycleAt(activeLocalTime, cycleSlot);
 			if (loopCount > 0 && cycleIndex >= loopCount)
 			{
 				cycleIndex = loopCount - 1;
@@ -622,55 +700,86 @@ namespace dyvoid.FeatherTween.Internal
 				if (tInCycle < 0f) tInCycle = 0f;
 			}
 
+			var previousCycle = lastCycleIndex;
+			lastCycleIndex = cycleIndex;
 			if (fireCallbacks)
 			{
-				for (var i = lastCycleIndex; i < cycleIndex; i++)
+				for (var i = previousCycle; i < cycleIndex; i++)
 				{
 					InvokeOnStepComplete();
 				}
-				for (var i = lastCycleIndex; i > cycleIndex; i--)
+				for (var i = previousCycle; i > cycleIndex; i--)
 				{
 					InvokeOnRewind();
 				}
-				if (Status == TweenStatus.Cancelled)
+				if (moveVersion != version)
 				{
-					return; // killed from a boundary callback (drained outside a tick)
+					return; // a nested Seek from a boundary callback wins
 				}
 			}
-			lastCycleIndex = cycleIndex;
 
-			if (setter != null)
+			if (setter != null && Render(cycleIndex, tInCycle, atCycleEnd: false, out var easedT) && fireCallbacks)
 			{
-				GetCycleEnds(cycleIndex, out var cycleFrom, out var cycleTo);
-				var easedT = EaseInCycle(cycleIndex, tInCycle);
-				if (!ApplySetter(interpolator.Lerp(cycleFrom, cycleTo, easedT)))
-				{
-					return;
-				}
-				if (fireCallbacks)
-				{
-					InvokeOnUpdate(easedT);
-				}
+				InvokeOnUpdate(easedT);
 			}
+		}
+
+		// Every seek position of a zero-duration tween samples its end.
+		public override void RewindWindow(bool fireCallbacks)
+		{
+			if (duration > 0f)
+			{
+				base.RewindWindow(fireCallbacks);
+				return;
+			}
+			if (ResolveStartValues() && setter != null
+				&& Render(0, 0f, atCycleEnd: false, out var easedT) && fireCallbacks)
+			{
+				InvokeOnUpdate(easedT);
+			}
+		}
+
+		// Whole cycles in an active time. Clamped before the cast: past
+		// int.MaxValue slots (a zero-duration tween's slot is a nanosecond) the
+		// cast is undefined and used to come out negative.
+		private int CycleAt(double activeTime, double cycleSlot)
+		{
+			var cycles = Math.Floor(activeTime / cycleSlot);
+			var limit = loopCount > 0 ? loopCount : int.MaxValue;
+			if (cycles >= limit)
+			{
+				return limit;
+			}
+			return cycles > 0d ? (int)cycles : 0;
 		}
 
 		// Backward arrival at or before cycle 0's content start.
 		private void StepIntoStart(double previousTime)
 		{
+			var version = moveVersion;
+			var rewinds = lastCycleIndex;
+			lastCycleIndex = 0;
+			var inDelay = localTime > 0d;
+			if (!inDelay)
+			{
+				localTime = 0d;
+			}
+			// Before any callback, so a Pause() issued from one is not overwritten.
+			Status = inDelay ? TweenStatus.Delayed : TweenStatus.Playing;
+
 			// Only on the way in: the delay itself writes nothing.
 			if (previousTime > delay && !RenderCycleStart(0))
 			{
 				return;
 			}
-			FireRewinds(lastCycleIndex);
-			lastCycleIndex = 0;
-
-			if (localTime > 0d)
+			if (moveVersion == version)
 			{
-				Status = TweenStatus.Delayed;
+				FireRewinds(rewinds);
+			}
+			if (inDelay || moveVersion != version)
+			{
 				return;
 			}
-			localTime = 0d;
 			RestAtStart(explicitStop: false);
 		}
 
@@ -679,14 +788,9 @@ namespace dyvoid.FeatherTween.Internal
 		private bool RenderCycleStart(int cycleIndex)
 		{
 			FireStartIfPending();
-			var easedT = EaseInCycle(cycleIndex, 0f);
-			if (setter != null)
+			if (!Render(cycleIndex, 0f, atCycleEnd: false, out var easedT))
 			{
-				GetCycleEnds(cycleIndex, out var cycleFrom, out var cycleTo);
-				if (!ApplySetter(interpolator.Lerp(cycleFrom, cycleTo, easedT)))
-				{
-					return false;
-				}
+				return false;
 			}
 			InvokeOnUpdate(easedT);
 			return true;

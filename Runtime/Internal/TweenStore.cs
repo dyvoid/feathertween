@@ -127,6 +127,7 @@ namespace dyvoid.FeatherTween.Internal
 				return;
 			}
 			newData.SelfId = id;
+			newData.Freed = false;
 			data[id] = newData;
 			AddToActiveList(id, newData.Phase);
 			newData.JoinGroup();
@@ -143,8 +144,19 @@ namespace dyvoid.FeatherTween.Internal
 				return;
 			}
 			newData.SelfId = id;
+			newData.Freed = false;
 			data[id] = newData;
 			AddToTargetMap(id, newData.Target);
+		}
+
+		// Frees the slot of a record the caller holds, unless user code that ran in
+		// the meantime already did: the slot may belong to a new tween by now.
+		public static void Free(TweenData record)
+		{
+			if (record.SelfId >= 0 && !record.Freed)
+			{
+				Free(record.SelfId);
+			}
 		}
 
 		public static void Free(int id)
@@ -169,6 +181,7 @@ namespace dyvoid.FeatherTween.Internal
 				RemoveFromActiveList(id, freed.Phase);
 				RemoveFromTargetMap(id, freed.Target);
 				freed.LeaveGroup();
+				freed.Freed = true;
 				data[id] = null;
 			}
 			generations[id] = unchecked(generations[id] + 1);
@@ -182,11 +195,23 @@ namespace dyvoid.FeatherTween.Internal
 			// consistent store and cannot double-free this slot.
 			if (freed != null)
 			{
-				freed.OnFree();
-				// Every route a record can die by funnels through here, which is
-				// what makes it the right place to resume a parked await (ADR 0013).
-				freed.InvokeOnDisposed();
-				pendingPoolReturns.Add(freed);
+				try
+				{
+					freed.OnFree();
+				}
+				finally
+				{
+					// Every route a record can die by funnels through here, which is
+					// what makes it the right place to resume a parked await (ADR 0013).
+					try
+					{
+						freed.InvokeOnDisposed();
+					}
+					finally
+					{
+						pendingPoolReturns.Add(freed);
+					}
+				}
 			}
 		}
 

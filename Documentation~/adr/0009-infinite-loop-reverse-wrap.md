@@ -37,3 +37,14 @@ With delays now part of the timeline (a reversed finite tween counts its initial
 The wrap applies only to backward motion; finite tweens still clamp at playhead 0 (inside the delay, status `Delayed`).
 
 **Superseded in part by [ADR 0015](0015-resting-at-the-start.md) (2026-12-22)**: a finite tween no longer holds at playhead 0 as `Delayed` or `Playing`; it rests there as `Completed`. The infinite-loop wrap is unchanged, and applies to tweens only: an infinite sequence rests at its start.
+
+## Addendum (2026-12-23) — the wrap keeps parity and covers any tick length
+
+"Adding one cycle slot" was wrong in two cases:
+
+- **`Yoyo` / `Rewind`**: one slot always lands in cycle 0, an even (forward) leg, so the value snapped
+  from start to end on every wrap instead of oscillating. These types now land in cycle 1 when the
+  playhead walked back an odd number of cycles.
+- **A tick longer than the cycle**: one slot did not bring `localTime` back above the floor, and the
+  tween stalled as `Delayed` until enough ticks had paid it off. The wrap now adds as many slots as
+  the tick crossed, and `OnRewind` fires once per boundary, as `OnStepComplete` does going forward.
