@@ -986,7 +986,7 @@ namespace dyvoid.FeatherTween.Samples.Showcase
 			chainStep = message;
 		}
 
-		// Replay seeks the master back to 0 — unless KillAll destroyed it, in
+		// Replay restarts the master — unless KillAll destroyed it, in
 		// which case the scene is rebuilt from scratch.
 		private void ReplayShowcase()
 		{
@@ -994,8 +994,7 @@ namespace dyvoid.FeatherTween.Samples.Showcase
 			playP3.SetActive(true);
 			if (showcase.IsAlive)
 			{
-				showcase.Seek(0f);
-				showcase.Resume();
+				showcase.Restart(); // also from Completed, where Seek + Resume does nothing
 				return;
 			}
 			controlInner.Kill();
