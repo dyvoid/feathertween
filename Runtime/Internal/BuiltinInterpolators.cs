@@ -12,7 +12,14 @@ namespace dyvoid.FeatherTween.Internal
 	internal sealed class IntInterpolator : IInterpolator<int>
 	{
 		// Round to nearest: truncation steps asymmetrically across 0 (phase 1.15).
-		public int Lerp(int from, int to, float t) => Mathf.RoundToInt(from + (to - from) * t);
+		// In double: float loses whole units above 2^24, so a large counter would
+		// not land on its end value, and to - from can overflow an int.
+		public int Lerp(int from, int to, float t)
+		{
+			var value = System.Math.Round(from + ((double)to - from) * t);
+			return value >= int.MaxValue ? int.MaxValue : value <= int.MinValue ? int.MinValue : (int)value;
+		}
+
 		public int Add(int a, int b) => a + b;
 		public int Subtract(int a, int b) => a - b;
 	}
@@ -48,7 +55,9 @@ namespace dyvoid.FeatherTween.Internal
 	internal sealed class QuaternionInterpolator : IInterpolator<Quaternion>
 	{
 		public Quaternion Lerp(Quaternion from, Quaternion to, float t) => Quaternion.SlerpUnclamped(from, to, t);
+		// Rotations do not commute, so the two must agree on the side: the delta is
+		// local to b, and Add(b, Subtract(a, b)) == a (ADR 0008).
 		public Quaternion Add(Quaternion a, Quaternion b) => a * b;
-		public Quaternion Subtract(Quaternion a, Quaternion b) => a * Quaternion.Inverse(b);
+		public Quaternion Subtract(Quaternion a, Quaternion b) => Quaternion.Inverse(b) * a;
 	}
 }

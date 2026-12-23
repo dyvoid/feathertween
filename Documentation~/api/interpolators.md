@@ -16,7 +16,9 @@ public interface IInterpolator<T>
 Built-ins in M1: `float`, `Vector2`, `Vector3`, `Vector4`, `Color`, `Quaternion`, `int`.
 
 - `int` lerps by rounding to nearest (symmetric across 0), not truncating.
-- All three members are required and assumed meaningful: `Add`/`Subtract` power `SetRelative` and `Incremental` loops (ADR 0008). There is no "Lerp-only" registration, so `Incremental` cannot be detected as unsupported at `Start()` — an interpolator whose `Subtract` throws surfaces that exception on the first incremental cycle computation.
+- All three members are required and assumed meaningful: `Add`/`Subtract` power `SetRelative` and `Incremental` loops (ADR 0008). There is no "Lerp-only" registration, so `Incremental` cannot be detected as unsupported at `Start()` — an interpolator whose `Subtract` throws surfaces that exception on the first incremental cycle computation. Under safe mode an exception from any member kills the tween, like a setter exception.
+- `Add(b, Subtract(a, b))` must equal `a`; it matters for types that do not commute. The built-in `Quaternion` delta is local to `b`: `Subtract(a, b) = Inverse(b) * a`, `Add(a, b) = a * b`.
+- `int` lerps in double precision, so large counters land exactly on their end value.
 
 ## Registration
 
@@ -33,7 +35,9 @@ Interpolators.Get<T>();   // throws if none registered
 ```csharp
 public struct RectInterpolator : IInterpolator<Rect>
 {
-    public Rect Lerp(Rect a, Rect b, float t) => Rect.Lerp(a, b, t);
+    public Rect Lerp(Rect a, Rect b, float t) => new(
+        a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t,
+        a.width + (b.width - a.width) * t, a.height + (b.height - a.height) * t);
     public Rect Add(Rect a, Rect b) => new(a.x + b.x, a.y + b.y, a.width + b.width, a.height + b.height);
     public Rect Subtract(Rect a, Rect b) => new(a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height);
 }
