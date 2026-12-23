@@ -385,5 +385,43 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(log, Is.EqualTo(new[] { "kill" }));
 			Assert.That(self.IsAlive, Is.False);
 		}
+
+		private sealed class ValueEqual
+		{
+			public float X;
+			public override bool Equals(object obj) => obj is ValueEqual other && other.X == X;
+			public override int GetHashCode() => X.GetHashCode();
+		}
+
+		[Test]
+		public void TargetWithValueEquality_IsTrackedByReference()
+		{
+			// What a C# record does: the tween changes the target's own hash.
+			var a = new ValueEqual();
+			var b = new ValueEqual();
+			var ta = FT.To(() => a.X, x => a.X = x, 1f, 1f).SetUpdate(UpdatePhase.Manual).SetTarget(a).Start();
+			var tb = FT.To(() => b.X, x => b.X = x, 1f, 1f).SetUpdate(UpdatePhase.Manual).SetTarget(b).Start();
+			FeatherTweenRunner.ManualTick(0.5);
+
+			FT.Kill(a);
+
+			Assert.That(ta.IsAlive, Is.False);
+			Assert.That(tb.IsAlive, Is.True, "an equal but different object is another target");
+			a.X = 0f;
+			Assert.That(FT.IsTweening(a), Is.False);
+		}
+
+		[Test]
+		public void StringAndEnumTargets_StillMatchByValue()
+		{
+			var t = FT.FromTo<float>(_ => { }, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual).SetTarget("ui").Start();
+			var e = FT.FromTo<float>(_ => { }, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual).SetTarget(LoopType.Yoyo).Start();
+
+			FT.Kill(new string(new[] { 'u', 'i' }));
+			FT.Kill(LoopType.Yoyo);
+
+			Assert.That(t.IsAlive, Is.False);
+			Assert.That(e.IsAlive, Is.False);
+		}
 	}
 }

@@ -7,7 +7,8 @@ namespace dyvoid.FeatherTween.Internal
 	// hashing the key once per record per frame (ADR 0016).
 	internal sealed class TimeScaleGroup
 	{
-		private static readonly Dictionary<object, TimeScaleGroup> byKey = new Dictionary<object, TimeScaleGroup>();
+		private static readonly Dictionary<object, TimeScaleGroup> byKey =
+			new Dictionary<object, TimeScaleGroup>(TargetComparer.Instance);
 
 		public static int Count => byKey.Count;
 

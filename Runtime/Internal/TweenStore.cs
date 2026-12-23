@@ -27,7 +27,8 @@ namespace dyvoid.FeatherTween.Internal
 
 		// Target-indexed multimap for Kill(target)/IsTweening(target). Includes
 		// detached (sequence-child) slots so bulk kills reach nested tweens.
-		private static readonly Dictionary<object, List<int>> byTarget = new Dictionary<object, List<int>>();
+		private static readonly Dictionary<object, List<int>> byTarget =
+			new Dictionary<object, List<int>>(TargetComparer.Instance);
 		private static readonly Stack<List<int>> targetListPool = new Stack<List<int>>(16);
 
 		// Freed records queue here and recycle at end of tick, so an in-flight
