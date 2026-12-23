@@ -3,20 +3,18 @@
 Where the last session left off. Update this when you stop, so the next session starts with context instead of archaeology.
 Keep this file short and current, prune stale detail. Git history is the archive.
 
-Last updated: 2026-12-23 (0.2.0 release commit on `task/release-0.2.0`)
+Last updated: 2026-12-23 (0.2.0 released, `develop` moved to `0.3.0-dev`)
 
 ## Current position
 
 - **Milestone**: M1 **closed**. v0.1.0 tagged on `main` 2026-07-18.
+- **Latest release**: v0.2.0, tagged on `main` 2026-12-23 (`SetLink`, awaitables, `PlayForward`/`PlayBackward`,
+  group time scale). `develop` carries `0.3.0-dev`; new changes go under `[Unreleased]` in the changelog.
 - **Versioning** (decided 2026-09-20, policy in `git-strategy.md`): pre-1.0, **minor versions may
-  break**; the 0.1.0 stability promise is withdrawn. Release per coherent chunk — `v0.2.0` is
-  `SetLink` + awaitables together.
-- **Release 0.2.0 is prepared, not yet tagged**: `package.json` reads `0.2.0` and the changelog section
-  is dated. Left: CI green on that commit, fast-forward `main`, tag `v0.2.0`. Then set `develop` to
-  `0.3.0-dev` and open a new `[Unreleased]` section.
+  break**; the 0.1.0 stability promise is withdrawn. Release per coherent chunk.
 - **Branching**: `main` tracks the last release and stays the default/landing branch; `develop` is the integration branch and the base for task branches. See `Documentation~/git-strategy.md`.
-- **M2 in flight**. `SetLink` (PR #4) and awaitables (PR #5) merged to `develop`. After the v0.2.0
-  release: zero-alloc fast paths. See `Documentation~/ROADMAP.md`.
+- **M2 in flight**. `SetLink` (PR #4) and awaitables (PR #5) shipped in v0.2.0. Next up:
+  zero-alloc fast paths. See `Documentation~/ROADMAP.md`.
 
 ## This session (2026-12-23, fourth review pass)
 

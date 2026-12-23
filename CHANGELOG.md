@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 is listed here under `### Changed` or `### Removed` with a migration note. `1.0.0` is where the
 stability promise gets made.
 
+## [Unreleased]
+
 ## [0.2.0] - 2026-12-23
 
 ### Changed
