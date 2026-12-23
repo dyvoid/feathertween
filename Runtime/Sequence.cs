@@ -178,7 +178,7 @@ namespace dyvoid.FeatherTween
 			TweenStore.SetDataDetached(childId, childData);
 			TweenBuilderBufferPool<T>.Return(childBuffer);
 
-			if (TweenCommandQueue.TryDeferInsert(id, generation, childId, childGen, start, length, infinite))
+			if (TweenCommandQueue.TryDeferInsert(id, generation, childId, childGen, start, length, infinite, data.IsWalking))
 			{
 				return;
 			}

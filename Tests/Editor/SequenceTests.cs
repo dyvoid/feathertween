@@ -735,26 +735,25 @@ namespace dyvoid.FeatherTween.Tests
 		}
 
 		[Test]
-		public void KillFromAppendCallback_DuringComplete_StopsTheWalk()
+		public void KillFromAppendCallback_DuringComplete_IsDeferredToItsEnd()
 		{
-			// Outside a tick a deferred command drains as soon as the callback
-			// returns, so the kill lands mid-walk; nothing may fire after OnKill.
+			// Same rule as inside a tick (the test above): the command runs once
+			// the outermost handle op is done, never in the middle of its walk.
 			Sequence seq = default;
 			var v = 0f;
 			var log = new List<string>();
-			seq = ManualSequence()
+			seq = ManualSequence().SetAutoKill(false)
 				.AppendCallback(() => seq.Kill())
 				.AppendCallback(() => log.Add("second"))
 				.Append(FloatTween(() => v, x => v = x, 1f, 1f))
-				.OnStepComplete(() => log.Add("step"))
 				.OnComplete(() => log.Add("complete"))
 				.OnKill(() => log.Add("onkill"))
 				.Start();
 
 			seq.Complete();
 
-			Assert.That(log, Is.EqualTo(new[] { "onkill" }));
-			Assert.That(v, Is.EqualTo(0f), "the child after the kill never ran");
+			Assert.That(log, Is.EqualTo(new[] { "second", "complete" }), "killing a completed sequence is silent");
+			Assert.That(v, Is.EqualTo(1f));
 			Assert.That(seq.IsAlive, Is.False);
 		}
 
@@ -846,6 +845,178 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(kills, Is.Zero);
 			Assert.That(TweenStore.FreeCount, Is.EqualTo(free), "every child slot was returned");
 			sb.Start().Kill();
+		}
+
+		[Test]
+		public void Restart_AfterReverse_PlaysForward()
+		{
+			var v = 0f;
+			var s = ManualSequence().SetAutoKill(false).Append(FT.FromTo(x => v = x, 0f, 1f, 1f)).Start();
+			FeatherTweenRunner.ManualTick(0.5);
+			s.Reverse();
+
+			s.Restart();
+			FeatherTweenRunner.ManualTick(0.25);
+			Assert.That(v, Is.EqualTo(0.25f).Within(1e-4f));
+
+			s.PlayBackward();
+			FeatherTweenRunner.ManualTick(1);
+			Assert.That(s.Status, Is.EqualTo(TweenStatus.Completed), "rests at the start");
+			s.Play();
+			FeatherTweenRunner.ManualTick(0.25);
+			Assert.That(v, Is.EqualTo(0.25f).Within(1e-4f), "Play() replays a completed sequence");
+		}
+
+		[Test]
+		public void NestedSequence_CompletesWithItsWindow_DespiteRounding()
+		{
+			// 0.1 s grid at 60 fps: summed deltas used to leave the nested playhead
+			// an ulp short of its end when the parent finished.
+			for (var gap = 0; gap < 5; gap++)
+			for (var delay = 0; delay < 5; delay++)
+			for (var duration = 1; duration < 6; duration++)
+			{
+				var callbacks = 0;
+				var completes = 0;
+				var kills = 0;
+				var s = ManualSequence()
+					.AppendInterval(gap * 0.1f)
+					.Append(FT.Sequence().SetDelay(delay * 0.1f)
+						.Append(FT.FromTo<float>(_ => { }, 0f, 1f, duration * 0.1f))
+						.AppendCallback(() => callbacks++)
+						.OnComplete(() => completes++)
+						.OnKill(() => kills++))
+					.Start();
+				for (var i = 0; i < 200 && s.IsAlive; i++)
+				{
+					FeatherTweenRunner.ManualTick(1.0 / 60.0);
+				}
+
+				Assert.That((callbacks, completes, kills), Is.EqualTo((1, 1, 0)), $"gap {gap} delay {delay} duration {duration}");
+			}
+		}
+
+		[TestCase(LoopType.Restart, 0.6f)]
+		[TestCase(LoopType.Yoyo, 0.4f)]
+		public void Insert_ExtendingALoopingSequence_KeepsThePlayhead(LoopType type, float expected)
+		{
+			var v = 0f;
+			var rewinds = 0;
+			var s = ManualSequence().SetLoops(3, type).OnRewind(() => rewinds++)
+				.Append(FT.FromTo(x => v = x, 0f, 1f, 1f)).Start();
+			FeatherTweenRunner.ManualTick(1.5);
+
+			s.Insert(2f, FT.FromTo<float>(_ => { }, 0f, 1f, 1f));
+			FeatherTweenRunner.ManualTick(0.1);
+
+			Assert.That(v, Is.EqualTo(expected).Within(1e-4f));
+			Assert.That(rewinds, Is.EqualTo(0));
+		}
+
+		[TestCase(true)]
+		[TestCase(false)]
+		public void DestroyedTarget_IsCollectedOnABackwardWalk(bool killsSequence)
+		{
+			var go = new GameObject("target");
+			var writes = 0;
+			var kills = 0;
+			var s = ManualSequence().SetLoops(2, LoopType.Yoyo)
+				.SetCancelBehavior(killsSequence
+					? SequenceCancelBehavior.KillSequenceOnChildAutoKill
+					: SequenceCancelBehavior.ContinueOnChildAutoKill)
+				.Append(FT.FromTo<float>(_ => writes++, 0f, 1f, 1f).SetTarget(go).OnKill(() => kills++))
+				.AppendInterval(1f)
+				.Start();
+			FeatherTweenRunner.ManualTick(0.5);
+			FeatherTweenRunner.ManualTick(2.0);
+			UnityEngine.Object.DestroyImmediate(go);
+			var before = writes;
+
+			FeatherTweenRunner.ManualTick(0.75);
+
+			Assert.That(writes, Is.EqualTo(before));
+			Assert.That(s.IsAlive, Is.EqualTo(!killsSequence));
+			Assert.That(FT.IsTweening(go), Is.False);
+			// The child had completed on the forward leg, so it disposes silently.
+			Assert.That(kills, Is.EqualTo(0));
+		}
+
+		[Test]
+		public void ZeroDurationChild_IsUndoneGoingBackward()
+		{
+			var v = 5f;
+			var s = ManualSequence().SetAutoKill(false)
+				.AppendInterval(1f)
+				.Append(FT.To(() => v, x => v = x, 9f, 0f))
+				.AppendInterval(1f)
+				.Start();
+			FeatherTweenRunner.ManualTick(1.5);
+			Assert.That(v, Is.EqualTo(9f));
+
+			s.Seek(0.5f);
+
+			Assert.That(v, Is.EqualTo(5f));
+		}
+
+		[Test]
+		public void CallbackAtZero_FiresOnEveryForwardPass()
+		{
+			var fired = 0;
+			ManualSequence().SetLoops(3, LoopType.Yoyo)
+				.AppendCallback(() => fired++)
+				.AppendInterval(1f)
+				.Start();
+
+			for (var i = 0; i < 31; i++)
+			{
+				FeatherTweenRunner.ManualTick(0.1);
+			}
+
+			Assert.That(fired, Is.EqualTo(2));
+		}
+
+		[Test]
+		public void Complete_CrossesAPauseInANestedSequence()
+		{
+			var v = 0f;
+			var s = ManualSequence()
+				.Append(FT.Sequence().Append(FT.FromTo(x => v = x, 0f, 1f, 1f)).AddPause(0.5f))
+				.Start();
+
+			s.Complete();
+
+			Assert.That(v, Is.EqualTo(1f));
+		}
+
+		[Test]
+		public void KillTargetComplete_OnAChildNotReachedYet_WritesItsRealEndValue()
+		{
+			var target = new object();
+			var relative = 10f;
+			var from = 10f;
+			ManualSequence()
+				.AppendInterval(1f)
+				.Append(FT.To(() => relative, x => relative = x, 5f, 1f).SetRelative(true).SetTarget(target))
+				.Append(FT.From(() => from, x => from = x, 3f, 1f).SetTarget(target))
+				.Start();
+
+			FT.Kill(target, complete: true);
+
+			Assert.That(relative, Is.EqualTo(15f));
+			Assert.That(from, Is.EqualTo(10f));
+		}
+
+		[Test]
+		public void Insert_ResolvingToNegativeTime_DoesNotLeakTheChild()
+		{
+			var target = new object();
+			var builder = ManualSequence();
+
+			Assert.Throws<ArgumentOutOfRangeException>(() => builder.Insert(
+				Position.AfterPrevious(-1f), FT.FromTo<float>(_ => { }, 0f, 1f, 1f).SetTarget(target)));
+
+			Assert.That(FT.IsTweening(target), Is.False);
+			builder.Start();
 		}
 	}
 }
