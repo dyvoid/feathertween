@@ -483,5 +483,72 @@ namespace dyvoid.FeatherTween.Tests
 
 			Assert.That(x, Is.EqualTo(0.6f).Within(1e-4f));
 		}
+
+		[Test]
+		public void SeekToTheEndFromAChildCallback_DuringComplete_FinishesTheSiblings()
+		{
+			var b = 0f;
+			Sequence s = default;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual)
+				.Append(Manual(0.5f).OnComplete(() => s.Seek(s.Duration)))
+				.Join(FT.FromTo(x => b = x, 0f, 1f, 0.5f))
+				.Start();
+			FT.ManualTick(0.1);
+
+			s.Complete();
+
+			Assert.That(b, Is.EqualTo(1f));
+		}
+
+		[Test]
+		public void SeekFromACallback_LeavingOverlappingChildrenBackward_RewindsBoth()
+		{
+			var a = 0f;
+			var armed = false;
+			Sequence s = default;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetAutoKill(false)
+				.AppendInterval(0.5f)
+				.Append(FT.FromTo(x => a = x, 0f, 1f, 1f))
+				.Join(Manual().OnUpdate(_ =>
+				{
+					if (armed)
+					{
+						armed = false;
+						s.Seek(0.4f);
+					}
+				}))
+				.Start();
+			FT.ManualTick(1.2);
+			s.PlayBackward();
+			armed = true;
+
+			FT.ManualTick(1);
+
+			Assert.That(a, Is.EqualTo(0f));
+		}
+
+		[Test]
+		public void CompleteAtCycleEndThenSeek_FromOneCallback_LandsWhereItSought()
+		{
+			Sequence s = default;
+			var done = false;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetLoops(8)
+				.AppendInterval(0.5f)
+				.AppendCallback(() =>
+				{
+					if (!done)
+					{
+						done = true;
+						s.CompleteAtCycleEnd();
+						s.Seek(3.25f);
+					}
+				})
+				.AppendInterval(0.5f)
+				.Start();
+
+			FT.ManualTick(0.6);
+
+			Assert.That(s.TotalProgress * 8f, Is.EqualTo(3.25f).Within(1e-4f));
+		}
 	}
 }

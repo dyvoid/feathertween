@@ -1058,5 +1058,26 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(kills, Is.EqualTo(1));
 			Assert.That(s.IsAlive, Is.False);
 		}
+
+		[Test]
+		public void EntriesHeldBehindAPauseAtAYoyoPeak_FireAfterResume_GoingBackward()
+		{
+			var fired = 0;
+			var s = ManualSequence().SetLoops(2, LoopType.Yoyo).SetAutoKill(false)
+				.AppendInterval(1f)
+				.AddPause(1f)
+				.AppendCallback(() => fired++)
+				.Start();
+			s.Seek(1.5f);
+			s.PlayBackward();
+			fired = 0;
+
+			FeatherTweenRunner.ManualTick(0.6);
+			Assert.That(s.Status, Is.EqualTo(TweenStatus.Paused));
+			s.Resume();
+			FeatherTweenRunner.ManualTick(0.1);
+
+			Assert.That(fired, Is.EqualTo(1));
+		}
 	}
 }

@@ -329,6 +329,7 @@ namespace dyvoid.FeatherTween.Internal
 		public override void SeekTo(double seconds, bool fireCallbacks)
 		{
 			delayRemaining = 0d;
+			stopMidStep = false; // clamps the step it was requested in, not this
 			if (!AdvanceTo(seconds, fireCallbacks, haltOnPause: fireCallbacks, out var paused))
 			{
 				return;
@@ -364,8 +365,12 @@ namespace dyvoid.FeatherTween.Internal
 			}
 			// Inside the delay: rest at playhead 0, as a reversed sequence does
 			// when it re-enters its delay, with the unelapsed part still to run.
+			var version = walkVersion;
 			SeekTo(0d, fireCallbacks);
-			delayRemaining = delay - windowTime;
+			if (walkVersion == version + 1) // else a callback sought elsewhere
+			{
+				delayRemaining = delay - windowTime;
+			}
 		}
 
 		// A zero-length timeline has no backward walk, its entries are undone here.
@@ -474,11 +479,13 @@ namespace dyvoid.FeatherTween.Internal
 				return true;
 			}
 
-			if (playheadTotal == target && requested > target)
+			if (playheadTotal == target
+				&& (requested > target || (!fire && requested == target && target >= total)))
 			{
 				// Forward push against the end: entries sitting exactly at the
 				// playhead (e.g. a callback right after a pause at the sequence
-				// end) still need a zero-length firing pass.
+				// end) still need a zero-length firing pass. A silent seek to the end
+				// from inside a walk already heading there finishes what it cut off.
 				var c = CurrentCycle(forward: true);
 				if (loopType != LoopType.Yoyo || (c & 1) == 0)
 				{
@@ -514,10 +521,11 @@ namespace dyvoid.FeatherTween.Internal
 
 				var forward = target > playheadTotal;
 				var c = CurrentCycle(forward);
-				if (c > entriesCycle && !IsReversedCycle(entriesCycle))
+				if (c != entriesCycle && (c > entriesCycle) != IsReversedCycle(entriesCycle))
 				{
 					// Entries behind a pause at the very end of the cycle were held
-					// until resume; let them fire before the cycle is left.
+					// until resume; let them fire before the cycle is left. (A
+					// reversed cycle has its local end where backward play leaves.)
 					var held = FindPause(duration, haltOnPause);
 					if (!AdvanceLocalForward(duration, fire, haltOnPause, held, version))
 					{
@@ -794,6 +802,11 @@ namespace dyvoid.FeatherTween.Internal
 			var zeroLength = !e.Infinite && e.Length <= 0d;
 			if (zeroLength ? next < e.Start : next <= e.Start)
 			{
+				if (e.Entered)
+				{
+					// Left ahead of the playhead by an interrupted backward walk.
+					StepChildBackward(ref e, next, fire: false, version);
+				}
 				return;
 			}
 
@@ -815,6 +828,11 @@ namespace dyvoid.FeatherTween.Internal
 			var windowTime = next - e.Start;
 			var childDelta = zeroLength ? 1d : windowTime - child.WindowTime;
 			var atEnd = !e.Infinite && next >= e.End;
+			if (childDelta < -1e-6 * (1d + e.Length))
+			{
+				StepChildBackward(ref e, next, fire: false, version); // likewise
+				return;
+			}
 			if (childDelta <= 0d)
 			{
 				if (!atEnd || child.IsTerminal)
