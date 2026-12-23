@@ -4,7 +4,8 @@ namespace dyvoid.FeatherTween.Internal
 {
 	internal sealed class FloatInterpolator : IInterpolator<float>
 	{
-		public float Lerp(float from, float to, float t) => from + (to - from) * t;
+		// Exact at the end: from + (to - from) loses digits when the two differ in scale.
+		public float Lerp(float from, float to, float t) => t == 1f ? to : from + (to - from) * t;
 		public float Add(float a, float b) => a + b;
 		public float Subtract(float a, float b) => a - b;
 	}

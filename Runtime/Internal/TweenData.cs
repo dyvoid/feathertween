@@ -132,6 +132,9 @@ namespace dyvoid.FeatherTween.Internal
 			SeekTo(windowTime, fireCallbacks);
 		}
 
+		// Where the playhead is, in SeekWindow time.
+		public virtual double WindowTime => 0d;
+
 		// Renders window time 0 for a playhead that crossed it backward. Unlike
 		// SeekWindow(0) this also undoes a zero-length record, whose only seek
 		// position is its end.

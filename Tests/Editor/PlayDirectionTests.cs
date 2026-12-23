@@ -535,5 +535,48 @@ namespace dyvoid.FeatherTween.Tests
 			Run(1, 0.5);
 			Assert.That(value, Is.EqualTo(0.5f).Within(1e-4f));
 		}
+
+		[TestCase(0f)]
+		[TestCase(1f)]
+		public void RestartThenPlayBackward_BeforeAnythingRendered_WritesTheStartValue(float delay)
+		{
+			var v = 0f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual)
+				.SetDelay(delay).SetAutoKill(false).Start();
+			FeatherTweenRunner.ManualTick(3);
+			Assert.That(v, Is.EqualTo(1f));
+
+			t.Restart();
+			t.PlayBackward();
+			FeatherTweenRunner.ManualTick(0.1);
+
+			Assert.That(v, Is.EqualTo(0f));
+		}
+
+		[Test]
+		public void CompleteAtCycleEnd_WithATickPastTheWholeTween_FiresOneStep()
+		{
+			var steps = 0;
+			var t = FT.FromTo<float>(_ => { }, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual)
+				.SetLoops(5).OnStepComplete(() => steps++).Start();
+			FeatherTweenRunner.ManualTick(0.5);
+			t.CompleteAtCycleEnd();
+
+			FeatherTweenRunner.ManualTick(10);
+
+			Assert.That(steps, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SeekIntoAnEveryLoopDelay_HoldsThePreviousEnd()
+		{
+			var v = 0f;
+			var t = FT.FromTo(x => v = x, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual)
+				.SetDelay(1f, DelayType.EveryLoop).SetLoops(2).Start();
+
+			t.Seek(2.5f);
+
+			Assert.That(v, Is.EqualTo(1f));
+		}
 	}
 }

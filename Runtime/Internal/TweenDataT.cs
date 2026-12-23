@@ -32,6 +32,9 @@ namespace dyvoid.FeatherTween.Internal
 		// replaced the position it was working from.
 		private int moveVersion;
 
+		// The playhead was reset but the target still shows where it was before.
+		private bool valueStale;
+
 		// Incremental-loop cycle base cache. cycleIndex advances by at most 1 per
 		// step, so tracking the last base keeps GetCycleEnds O(1) amortized instead
 		// of O(cycleIndex) per frame; -1 means invalid (recompute from startValue).
@@ -134,6 +137,8 @@ namespace dyvoid.FeatherTween.Internal
 			set => snapPending = value;
 		}
 
+		public override double WindowTime => localTime;
+
 		public override double CycleDuration => duration;
 
 		public override float TotalProgress
@@ -209,6 +214,7 @@ namespace dyvoid.FeatherTween.Internal
 		private bool ApplySetter(T value)
 		{
 			var before = Status;
+			valueStale = false;
 #if !FEATHERTWEEN_RELEASE
 			if (SafeMode)
 			{
@@ -266,7 +272,11 @@ namespace dyvoid.FeatherTween.Internal
 			}
 			snapPending = false;
 			incrementalCacheIndex = -1;
-			return snapMode == SnapMode.None || setter == null || ApplySetter(startValue);
+			if (snapMode == SnapMode.None || setter == null)
+			{
+				return !Freed && Status != TweenStatus.Cancelled; // a getter can kill too
+			}
+			return ApplySetter(startValue);
 		}
 
 		private void CaptureEndpoints()
@@ -329,8 +339,10 @@ namespace dyvoid.FeatherTween.Internal
 
 		public override void ResetPlayhead()
 		{
+			var wasRendered = StartFired;
 			base.ResetPlayhead();
 			moveVersion++;
+			valueStale |= wasRendered;
 			localTime = 0d;
 			lastCycleIndex = 0;
 			stopAtNextBoundary = false;
@@ -345,7 +357,9 @@ namespace dyvoid.FeatherTween.Internal
 
 		// At or before cycle 0's content start; the value is the start value
 		// anywhere in the leading delay.
-		public override bool IsAtStart => loopCount > 0 && localTime <= delay;
+		// A zero-duration tween has both ends there; the direction it completed in
+		// tells them apart.
+		public override bool IsAtStart => loopCount > 0 && localTime <= delay && (duration > 0f || Direction < 0);
 
 		public override bool IsAtEnd
 		{
@@ -401,7 +415,8 @@ namespace dyvoid.FeatherTween.Internal
 			double cycleSlot = everyLoop ? (delay + (double)duration) : Math.Max(duration, 1e-9);
 			double firstDelayOffset = everyLoop ? 0d : delay;
 			var completedCycles = loopCount > 0 ? loopCount : lastCycleIndex + 1;
-			localTime = firstDelayOffset + cycleSlot * completedCycles;
+			var endTime = firstDelayOffset + cycleSlot * completedCycles;
+			localTime = endTime;
 
 			var finalIndex = loopCount > 0 ? loopCount - 1 : lastCycleIndex;
 			if (setter != null && !Render(finalIndex, 1f, atCycleEnd: true, out _))
@@ -412,9 +427,19 @@ namespace dyvoid.FeatherTween.Internal
 			// Complete()/Kill(true) fire OnStepComplete for the remaining loop
 			// boundaries; an infinite loop completes its current iteration (Documentation~/api/handles.md).
 			var remaining = loopCount < 0 ? 1 : loopCount - lastCycleIndex;
+			var version = moveVersion;
 			for (var i = 0; i < remaining; i++)
 			{
 				InvokeOnStepComplete();
+			}
+			if (moveVersion != version)
+			{
+				// A Seek from one of those callbacks: completing wins.
+				localTime = endTime;
+				if (setter != null && !Render(finalIndex, 1f, atCycleEnd: true, out _))
+				{
+					return;
+				}
 			}
 			if (loopCount > 0)
 			{
@@ -442,7 +467,7 @@ namespace dyvoid.FeatherTween.Internal
 			double cycleSlot = everyLoop ? (delay + (double)duration) : Math.Max(duration, 1e-9);
 			double firstDelayOffset = everyLoop ? 0d : delay;
 
-			var version = moveVersion;
+			var version = ++moveVersion;
 			var rewinds = 0;
 			var previousTime = localTime;
 			localTime += dt * dir;
@@ -455,7 +480,7 @@ namespace dyvoid.FeatherTween.Internal
 				if (localTime <= cycleStart)
 				{
 					localTime = cycleStart;
-					if (RenderCycleStart(lastCycleIndex))
+					if (RenderCycleStart(lastCycleIndex) && moveVersion == version)
 					{
 						RestAtStart(explicitStop: true);
 					}
@@ -560,6 +585,7 @@ namespace dyvoid.FeatherTween.Internal
 				if (stopAtNextBoundary)
 				{
 					completed = true;
+					completedByExhaustion = false;
 					stoppedAtBoundary = true;
 					tInCycle = 1f;
 					cycleIndex = lastCycleIndex;
@@ -718,7 +744,17 @@ namespace dyvoid.FeatherTween.Internal
 				}
 			}
 
-			if (setter != null && Render(cycleIndex, tInCycle, atCycleEnd: false, out var easedT) && fireCallbacks)
+			if (setter == null)
+			{
+				return;
+			}
+			if (everyLoop && inSlot < delay && cycleIndex > 0)
+			{
+				// Between cycles the previous one's end value holds, as in Step.
+				Render(cycleIndex - 1, 1f, atCycleEnd: true, out _);
+				return;
+			}
+			if (Render(cycleIndex, tInCycle, atCycleEnd: false, out var easedT) && fireCallbacks)
 			{
 				InvokeOnUpdate(easedT);
 			}
@@ -768,8 +804,18 @@ namespace dyvoid.FeatherTween.Internal
 			Status = inDelay ? TweenStatus.Delayed : TweenStatus.Playing;
 
 			// Only on the way in: the delay itself writes nothing.
-			if (previousTime > delay && !RenderCycleStart(0))
+			if (previousTime > delay || (duration <= 0f && previousTime >= delay))
 			{
+				if (!RenderCycleStart(0))
+				{
+					return;
+				}
+			}
+			else if (!inDelay && valueStale && setter != null
+				&& !Render(0, 0f, atCycleEnd: false, out _))
+			{
+				// Restarted and turned around before anything was rendered: the
+				// target still held its old value.
 				return;
 			}
 			if (moveVersion == version)
@@ -892,6 +938,7 @@ namespace dyvoid.FeatherTween.Internal
 			snapMode = SnapMode.None;
 			fromValue = default;
 			snapPending = false;
+			valueStale = false;
 			lastCycleIndex = 0;
 			stopAtNextBoundary = false;
 			stopAtStartBoundary = false;
