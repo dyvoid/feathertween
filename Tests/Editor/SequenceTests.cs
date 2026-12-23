@@ -1039,5 +1039,24 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(fired, Is.EqualTo(expected));
 			Assert.That(s.IsAlive, Is.False);
 		}
+
+		[Test]
+		public void KillSequenceOnChildAutoKill_PropagatesOutOfANestedSequence()
+		{
+			var go = new GameObject("target");
+			var kills = 0;
+			var s = ManualSequence().SetCancelBehavior(SequenceCancelBehavior.KillSequenceOnChildAutoKill)
+				.Append(FT.Sequence().SetCancelBehavior(SequenceCancelBehavior.KillSequenceOnChildAutoKill)
+					.Append(FT.FromTo<float>(_ => { }, 0f, 1f, 1f).SetTarget(go)))
+				.OnKill(() => kills++)
+				.Start();
+			FeatherTweenRunner.ManualTick(0.5);
+			UnityEngine.Object.DestroyImmediate(go);
+
+			FeatherTweenRunner.ManualTick(0.1);
+
+			Assert.That(kills, Is.EqualTo(1));
+			Assert.That(s.IsAlive, Is.False);
+		}
 	}
 }

@@ -36,6 +36,14 @@ namespace dyvoid.FeatherTween.Internal
 		private int walkVersion;
 		private int walkDepth;
 
+		// CompleteAtCycleEnd() from a callback of the step in progress: the step
+		// clamped its target before the walk, so the walk has to clamp itself.
+		private bool inStep;
+		private bool stopMidStep;
+
+		// Killed by its cancel policy, which an enclosing sequence may share.
+		private bool cancelledByPolicy;
+
 		// Set by a parent that is force-completing: an AddPause in here must not
 		// halt a walk whose whole point is to reach the end.
 		private bool crossPauses;
@@ -113,13 +121,17 @@ namespace dyvoid.FeatherTween.Internal
 			// Mirrors TweenData<T>: the in-progress cycle counts as the first
 			// of the remaining ones, so 0 clamps to 1 (loopCount 0 would never
 			// satisfy any completion check).
-			loopCount = CurrentCycle(forward: true) + (cycles == 0 ? 1 : cycles);
+			// Mid-walk the playhead already stands where the walk is heading; the
+			// cycle being played is the one the entries are armed for.
+			var current = IsWalking ? entriesCycle : CurrentCycle(forward: true);
+			loopCount = current + (cycles == 0 ? 1 : cycles);
 		}
 
 		public override void SetStopAtNextBoundary(bool stopAtEndValue)
 		{
 			stopAtNextBoundary = stopAtEndValue;
 			stopAtStartBoundary = !stopAtEndValue;
+			stopMidStep = inStep && stopAtEndValue;
 		}
 
 		public override void Step(double scaledDelta, double unscaledDelta)
@@ -193,9 +205,26 @@ namespace dyvoid.FeatherTween.Internal
 				}
 			}
 
-			if (!AdvanceTo(target, fire: true, haltOnPause: !crossPauses, out var paused))
+			inStep = true;
+			bool paused;
+			bool stopRequested;
+			try
 			{
-				return; // killed itself mid-walk, or a Seek/Restart took over
+				if (!AdvanceTo(target, fire: true, haltOnPause: !crossPauses, out paused))
+				{
+					return; // killed itself mid-walk, or a Seek/Restart took over
+				}
+			}
+			finally
+			{
+				inStep = false;
+				stopRequested = stopMidStep;
+				stopMidStep = false;
+			}
+			if (stopRequested && Direction > 0 && duration > 0d && playheadTotal >= (entriesCycle + 1) * duration)
+			{
+				stoppedAtBoundary = true;
+				stoppedForward = true;
 			}
 
 			// Reversed past playhead 0: the walk clamps there and the overshoot
@@ -465,8 +494,18 @@ namespace dyvoid.FeatherTween.Internal
 			}
 
 			var guard = 0;
-			while (playheadTotal != target)
+			while (true)
 			{
+				// Callbacks can shorten what is left to play while it is walked.
+				if (stopMidStep && Direction > 0)
+				{
+					target = Math.Min(target, (entriesCycle + 1) * duration);
+				}
+				target = Math.Min(target, TotalDuration);
+				if (playheadTotal == target)
+				{
+					break;
+				}
 				if (++guard > 1_000_000)
 				{
 					UnityEngine.Debug.LogError("[FeatherTween] Sequence advance walk failed to converge; aborting.");
@@ -612,6 +651,7 @@ namespace dyvoid.FeatherTween.Internal
 				ref var e = ref entries[i];
 				if (e.Finished)
 				{
+					UndoIfAhead(ref e, next, version);
 					continue;
 				}
 
@@ -655,6 +695,26 @@ namespace dyvoid.FeatherTween.Internal
 			return !Interrupted(version);
 		}
 
+		// A backward walk cut short by a Seek leaves entries it had not reached yet
+		// finished, although the playhead is in front of their end now. An entry
+		// that never entered was inserted behind the playhead and stays put.
+		private void UndoIfAhead(ref SequenceChildEntry e, double next, int version)
+		{
+			if (e.Kind != SequenceChildKind.Tween)
+			{
+				if (e.Start > next)
+				{
+					e.Finished = false;
+				}
+				return;
+			}
+			// The tolerance keeps a child that completed a rounding error early.
+			if (e.Entered && next < e.End - 1e-6 * (1d + e.Length))
+			{
+				StepChildBackward(ref e, next, fire: false, version);
+			}
+		}
+
 		// Null for a child that is gone or being killed further up the stack.
 		private static TweenData LiveChild(ref SequenceChildEntry e)
 		{
@@ -684,11 +744,26 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				TweenStore.Free(child);
 			}
+			ApplyCancelPolicy();
+			return true;
+		}
+
+		private void ApplyCancelPolicy()
+		{
 			if (cancelBehavior == SequenceCancelBehavior.KillSequenceOnChildAutoKill)
 			{
+				cancelledByPolicy = true;
 				CancelSelf();
 			}
-			return true;
+		}
+
+		// A nested sequence that its own policy killed counts as an auto-killed child.
+		private void PropagateCancel(TweenData child)
+		{
+			if (child is SequenceData nested && nested.cancelledByPolicy)
+			{
+				ApplyCancelPolicy();
+			}
 		}
 
 		private void CancelSelf()
@@ -739,14 +814,19 @@ namespace dyvoid.FeatherTween.Internal
 			// short in front of (a Seek from a callback, an exception) catches up.
 			var windowTime = next - e.Start;
 			var childDelta = zeroLength ? 1d : windowTime - child.WindowTime;
+			var atEnd = !e.Infinite && next >= e.End;
 			if (childDelta <= 0d)
 			{
-				return;
+				if (!atEnd || child.IsTerminal)
+				{
+					return;
+				}
+				childDelta = 0d; // there already, but its last step was cut off
 			}
 
 			if (fire)
 			{
-				if (!e.Infinite && next >= e.End)
+				if (atEnd)
 				{
 					// Summed deltas can leave the child a rounding error short of
 					// its end, and no later step would come. It drops overshoot.
@@ -769,7 +849,7 @@ namespace dyvoid.FeatherTween.Internal
 			else
 			{
 				child.SeekWindow(windowTime, fireCallbacks: false);
-				if (!e.Infinite && next >= e.End && !child.Freed)
+				if (atEnd && !child.Freed)
 				{
 					child.Status = TweenStatus.Completed;
 				}
@@ -778,6 +858,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				e.Finished = true;
 			}
+			PropagateCancel(child);
 		}
 
 		// Captures the child's endpoints the first time the playhead is inside its
@@ -858,6 +939,7 @@ namespace dyvoid.FeatherTween.Internal
 					if (child.Freed)
 					{
 						e.Finished = true;
+						PropagateCancel(child);
 						return;
 					}
 					if (Interrupted(version))
@@ -887,6 +969,7 @@ namespace dyvoid.FeatherTween.Internal
 				child.Status = TweenStatus.Playing;
 			}
 			child.SeekWindow(to - e.Start, fire);
+			PropagateCancel(child);
 		}
 
 		// Re-arms every entry for a fresh forward pass (loop wrap, Restart).
@@ -943,6 +1026,7 @@ namespace dyvoid.FeatherTween.Internal
 				if (!e.Infinite)
 				{
 					child.SeekWindow(e.Length, fireCallbacks: false);
+					PropagateCancel(child);
 					if (!child.Freed)
 					{
 						child.Status = TweenStatus.Completed;

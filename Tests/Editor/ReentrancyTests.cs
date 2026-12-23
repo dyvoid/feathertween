@@ -385,5 +385,103 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(value, Is.EqualTo(1f));
 			Assert.That(t.TotalProgress, Is.EqualTo(1f));
 		}
+
+		[TestCase(false)]
+		[TestCase(true)]
+		public void SetterThatEndsItsOwnTween_DoesNotRecurse(bool kill)
+		{
+			var completes = 0;
+			var value = 0f;
+			Tween t = default;
+			t = FT.FromTo<float>(x =>
+				{
+					value = x;
+					if (x >= 0.5f)
+					{
+						if (kill)
+						{
+							t.Kill(complete: true);
+						}
+						else
+						{
+							t.Complete();
+						}
+					}
+				}, 0f, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual).OnComplete(() => completes++).Start();
+
+			FT.ManualTick(0.6);
+
+			Assert.That(value, Is.EqualTo(1f));
+			Assert.That(completes, Is.EqualTo(1));
+			Assert.That(t.IsAlive, Is.False);
+		}
+
+		[TestCase(false, 0.016)]
+		[TestCase(true, 0.016)]
+		[TestCase(false, 3.5)]
+		[TestCase(true, 3.5)]
+		public void StoppingALoopFromItsLastCallback_EndsAfterThatCycle(bool completeAtCycleEnd, double dt)
+		{
+			var plays = 0;
+			var steps = 0;
+			var writes = 0;
+			Sequence s = default;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetLoops(-1)
+				.Append(FT.FromTo<float>(_ => writes++, 0f, 1f, 1f))
+				.AppendCallback(() =>
+				{
+					plays++;
+					if (completeAtCycleEnd)
+					{
+						s.CompleteAtCycleEnd();
+					}
+					else
+					{
+						s.SetRemainingCycles(1);
+					}
+				})
+				.OnStepComplete(() => steps++)
+				.Start();
+
+			for (var i = 0; i < 200 && s.IsAlive; i++)
+			{
+				FT.ManualTick(dt);
+			}
+
+			Assert.That(s.IsAlive, Is.False);
+			Assert.That(plays, Is.EqualTo(1));
+			Assert.That(steps, Is.EqualTo(1));
+			Assert.That(writes, Is.LessThan(100));
+		}
+
+		[Test]
+		public void SeekForwardFromACallback_OnABackwardWalk_PlacesEarlierChildren()
+		{
+			var x = 0f;
+			var armed = false;
+			Sequence s = default;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetAutoKill(false)
+				.Append(FT.FromTo(v => x = v, 0f, 1f, 1f))
+				.Append(Manual().OnUpdate(_ =>
+				{
+					if (armed)
+					{
+						armed = false;
+						s.Seek(0.5f);
+					}
+				}))
+				.Start();
+			FT.ManualTick(1.5);
+			s.PlayBackward();
+			armed = true;
+
+			FT.ManualTick(1.4);
+			Assert.That(x, Is.EqualTo(0.5f).Within(1e-4f));
+			s.PlayForward();
+			FT.ManualTick(0.1);
+
+			Assert.That(x, Is.EqualTo(0.6f).Within(1e-4f));
+		}
 	}
 }

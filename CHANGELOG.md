@@ -116,6 +116,10 @@ stability promise gets made.
   `PlayBackward()` on some completed zero-duration tweens.
 - `CompleteAtCycleEnd()` fired `OnStepComplete` for every remaining cycle when one tick covered them all.
 - `Seek` into an `EveryLoop` delay showed the next cycle's start instead of the held end value.
+- `Complete()` or `Kill(true)` from a tween's own setter recursed until the stack overflowed.
+- `CompleteAtCycleEnd()` from an `AppendCallback` at the end of a sequence cycle played one more cycle, and
+  `SetRemainingCycles()` from a callback could spin the walk a million times in one tick.
+- `KillSequenceOnChildAutoKill` did not reach past a nested sequence that uses it too.
 - With safe mode off, one throwing `OnKill` made `FT.Kill(target)` / `FT.KillAll()` skip the rest.
 - `float` tweens land exactly on their end value.
 - A zero-duration child crossed backward stayed applied; a callback or pause at time 0 fired only on the
