@@ -61,6 +61,10 @@ namespace dyvoid.FeatherTween.Internal
 		// callbacks can still ask its own record whether it is alive.
 		public bool Freed { get; set; }
 
+		// True while ForceComplete runs. It writes the end value, so a setter that
+		// completes its own tween at some threshold is re-entered from there.
+		public bool Completing { get; set; }
+
 		public bool IsTerminal => status == TweenStatus.Completed
 			|| status == TweenStatus.Cancelled
 			|| status == TweenStatus.Disposed;
@@ -599,6 +603,7 @@ namespace dyvoid.FeatherTween.Internal
 			direction = 1;
 			selfId = -1;
 			Freed = false;
+			Completing = false;
 			startFired = false;
 			safeMode = SafeModeDefault.Value;
 			cancelOnError = false;

@@ -125,6 +125,7 @@ namespace dyvoid.FeatherTween.Internal
 				case TweenStatus.Completed:
 					if (direction > 0 ? data.IsAtEnd : data.IsAtStart)
 					{
+						data.Direction = direction;
 						return; // already resting there
 					}
 					if (data.LeaveCompleted(direction))
@@ -159,6 +160,10 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return;
 			}
+			if (data.Completing)
+			{
+				return; // from its own setter or getter; the outer call finishes the job
+			}
 			TweenCommandQueue.EnterOperation();
 			try
 			{
@@ -168,7 +173,7 @@ namespace dyvoid.FeatherTween.Internal
 					{
 						return;
 					}
-					data.ForceComplete();
+					ForceComplete(data);
 					if (data.IsTerminal)
 					{
 						return; // killed or completed by its own setter or callback
@@ -190,6 +195,19 @@ namespace dyvoid.FeatherTween.Internal
 			finally
 			{
 				TweenCommandQueue.ExitOperation();
+			}
+		}
+
+		private static void ForceComplete(TweenData data)
+		{
+			data.Completing = true;
+			try
+			{
+				data.ForceComplete();
+			}
+			finally
+			{
+				data.Completing = false;
 			}
 		}
 
@@ -255,6 +273,13 @@ namespace dyvoid.FeatherTween.Internal
 				return;
 			}
 
+			if (complete && data.Completing)
+			{
+				// Same as in Complete, but this caller also wants the record gone.
+				data.AutoKill = true;
+				return;
+			}
+
 			TweenCommandQueue.EnterOperation();
 			try
 			{
@@ -270,7 +295,7 @@ namespace dyvoid.FeatherTween.Internal
 					data.InvokeOnKill();
 					return;
 				}
-				data.ForceComplete();
+				ForceComplete(data);
 				if (!data.IsTerminal)
 				{
 					data.Status = TweenStatus.Completed;
