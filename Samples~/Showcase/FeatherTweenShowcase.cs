@@ -6,7 +6,8 @@ using dyvoid.FeatherTween;
 
 namespace dyvoid.FeatherTween.Samples.Showcase
 {
-	// Attach to an empty GameObject and press Play.
+	// Open Showcase.unity and press Play. In a scene of your own, attach this to
+	// an empty GameObject at the origin; the default camera frames it.
 	//
 	// A guided tour of FeatherTween. The entire sample is ONE nested master
 	// sequence: every chapter is a nested sequence appended with a label, screen
