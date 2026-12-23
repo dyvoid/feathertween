@@ -40,6 +40,10 @@ stability promise gets made.
   `Seek` to finish.** They used to run as soon as the callback returned, in the middle of that call.
   *Migration*: `seq.Kill()` from an `AppendCallback` no longer cuts a running `seq.Complete()` short;
   the sequence completes first, exactly as it already did inside a tick.
+- **Class targets and group keys that override `Equals` (every C# `record`) match by reference.** Their
+  hash changes while their own fields are tweened, so `FT.Kill(target)` missed them and could later kill
+  an unrelated tween. Strings, enums and other value types still match by value. *Migration*: pass the
+  same instance to `SetTarget`/`SetGroup` and to the `FT` call.
 - **`FT.ManualTick` also throws from a callback or setter that fires outside a tick**, as documented.
 - **`Quaternion` interpolator: `Subtract(a, b)` is `Inverse(b) * a`** (ADR 0008 amendment).
   *Migration*: only code calling the interpolator directly is affected; `SetRelative` is unchanged.
@@ -106,6 +110,14 @@ stability promise gets made.
 - `Insert` on a sequence from one of its children's callbacks during `Complete()` skipped later children.
 - `Complete()` / `Kill(true)` halted at an `AddPause` inside a nested sequence.
 - `FT.Kill(target, complete: true)` wrote wrong end values to sequence children not reached yet.
+- In a looping sequence, entries behind an `AddPause` at the very end of a cycle never fired after
+  `Resume()`, except in the last cycle.
+- `Restart()` followed by `PlayBackward()` before the tween rendered left it at its old value; so did
+  `PlayBackward()` on some completed zero-duration tweens.
+- `CompleteAtCycleEnd()` fired `OnStepComplete` for every remaining cycle when one tick covered them all.
+- `Seek` into an `EveryLoop` delay showed the next cycle's start instead of the held end value.
+- With safe mode off, one throwing `OnKill` made `FT.Kill(target)` / `FT.KillAll()` skip the rest.
+- `float` tweens land exactly on their end value.
 - A zero-duration child crossed backward stayed applied; a callback or pause at time 0 fired only on the
   first pass of a `Yoyo` sequence.
 - `Pause()` on a tween its link had already paused did not stop `PauseOnDisableResumeOnEnable` from

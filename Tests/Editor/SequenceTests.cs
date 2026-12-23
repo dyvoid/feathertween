@@ -1018,5 +1018,26 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(FT.IsTweening(target), Is.False);
 			builder.Start();
 		}
+
+		[TestCase(LoopType.Restart, 4)]
+		[TestCase(LoopType.Yoyo, 2)]
+		public void EntriesHeldBehindAPauseAtTheCycleEnd_FireAfterResume(LoopType type, int expected)
+		{
+			var fired = 0;
+			var s = ManualSequence().SetLoops(4, type)
+				.AppendInterval(1f)
+				.AddPause(1f)
+				.AppendCallback(() => fired++)
+				.Start();
+
+			for (var i = 0; i < 80; i++)
+			{
+				FeatherTweenRunner.ManualTick(0.1);
+				s.Resume();
+			}
+
+			Assert.That(fired, Is.EqualTo(expected));
+			Assert.That(s.IsAlive, Is.False);
+		}
 	}
 }

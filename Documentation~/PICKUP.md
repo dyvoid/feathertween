@@ -157,8 +157,6 @@ pending-wait registry the engine lacks.
   start value; `Complete()` / `Kill(true)` and an `EveryLoop` delay hold write the end value
   outright. The two disagree only for such eases. Pick one (DOTween rests on `ease(1)`); wants a
   decision, not a patch.
-- A zero-duration child crossed *backward* re-applies its end value (`SeekTo` on a zero-length
-  timeline always samples t = 1); GSAP restores the start value there. Niche; not fixed.
 - Performance tests require the consuming project to install `com.unity.test-framework.performance` (test-only dependency).
 - Abandoned (never-started) `SequenceBuilder` pins child store slots until `TweenStore.Reset()` — documented behavior (builders.md, CHANGELOG known limitations), LeakDetector warning is the mitigation.
 - **Branch protection not set**: `develop` exists (created from `main` 2026-09-20). `main` stays the default branch by design — it is the consumer-facing landing page. Still needs, via GitHub settings: no direct push to either branch, PRs targeted at `develop`, CI required to merge. Until then the model is convention, not enforcement.

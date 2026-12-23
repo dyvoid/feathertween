@@ -193,16 +193,16 @@ namespace dyvoid.FeatherTween.Internal
 				}
 			}
 
-			// Reversed past playhead 0: the walk clamps there and the overshoot
-			// re-enters the initial delay, counting it back up (phase 1.15).
-			if (target < 0d && delay > 0f)
-			{
-				delayRemaining = Math.Min(delay, -target);
-			}
-
 			if (!AdvanceTo(target, fire: true, haltOnPause: !crossPauses, out var paused))
 			{
 				return; // killed itself mid-walk, or a Seek/Restart took over
+			}
+
+			// Reversed past playhead 0: the walk clamps there and the overshoot
+			// re-enters the initial delay, counting it back up (phase 1.15).
+			if (target < 0d && delay > 0f && !paused)
+			{
+				delayRemaining = Math.Min(delay, -target);
 			}
 
 			var version = walkVersion;
@@ -238,9 +238,7 @@ namespace dyvoid.FeatherTween.Internal
 					RestAtStart(explicitStop: true);
 					return;
 				}
-				InvokeOnStepComplete();
-				Status = TweenStatus.Completed;
-				InvokeOnComplete();
+				FinishLastCycle(version);
 				return;
 			}
 
@@ -263,11 +261,20 @@ namespace dyvoid.FeatherTween.Internal
 			if (Direction > 0 && loopCount > 0 && playheadTotal >= TotalDuration)
 			{
 				// The final cycle boundary is a loop end like any other (Documentation~/api/handles.md).
-				InvokeOnStepComplete();
-				Status = TweenStatus.Completed;
-				InvokeOnComplete();
-				// No OnKill: natural completion never fires OnKill (Documentation~/api/handles.md).
+				FinishLastCycle(version);
 			}
+		}
+
+		private void FinishLastCycle(int version)
+		{
+			InvokeOnStepComplete();
+			if (walkVersion != version)
+			{
+				return; // it sought elsewhere, so this is not the end after all
+			}
+			Status = TweenStatus.Completed;
+			InvokeOnComplete();
+			// No OnKill: natural completion never fires OnKill (Documentation~/api/handles.md).
 		}
 
 		// A zero-duration timeline has both ends at playhead 0; the direction it
@@ -323,6 +330,7 @@ namespace dyvoid.FeatherTween.Internal
 			if (duration <= 0d)
 			{
 				RewindWindow(fireCallbacks);
+				delayRemaining = delay - windowTime;
 				return;
 			}
 			// Inside the delay: rest at playhead 0, as a reversed sequence does
@@ -342,6 +350,8 @@ namespace dyvoid.FeatherTween.Internal
 			AdvanceLocalBackward(-1d, fireCallbacks, ++walkVersion);
 			delayRemaining = delay;
 		}
+
+		public override double WindowTime => delayRemaining > 0d ? delay - delayRemaining : delay + playheadTotal;
 
 		private float CycleProgress()
 		{
@@ -465,6 +475,21 @@ namespace dyvoid.FeatherTween.Internal
 
 				var forward = target > playheadTotal;
 				var c = CurrentCycle(forward);
+				if (c > entriesCycle && !IsReversedCycle(entriesCycle))
+				{
+					// Entries behind a pause at the very end of the cycle were held
+					// until resume; let them fire before the cycle is left.
+					var held = FindPause(duration, haltOnPause);
+					if (!AdvanceLocalForward(duration, fire, haltOnPause, held, version))
+					{
+						return false;
+					}
+					if (held >= 0)
+					{
+						paused = true;
+						return true;
+					}
+				}
 				if (c != entriesCycle && !EnterCycle(c, fire, version))
 				{
 					return false;
@@ -510,20 +535,13 @@ namespace dyvoid.FeatherTween.Internal
 
 		// Crosses the boundary between the armed cycle and cycle c. Returns false
 		// when the boundary callback killed or repositioned the sequence.
+		// The entries are placed before the callback runs: a Seek from it walks them.
 		private bool EnterCycle(int c, bool fire, int version)
 		{
 			var forward = c > entriesCycle;
 			entriesCycle = c;
 			if (forward)
 			{
-				if (fire)
-				{
-					InvokeOnStepComplete();
-					if (Interrupted(version))
-					{
-						return false;
-					}
-				}
 				// Restart replays from armed entries; a Yoyo odd cycle starts from
 				// the end state the even cycle just left, and its backward local
 				// walk re-arms as it goes.
@@ -531,17 +549,13 @@ namespace dyvoid.FeatherTween.Internal
 				{
 					RearmEntries();
 				}
+				if (fire)
+				{
+					InvokeOnStepComplete();
+				}
 			}
 			else
 			{
-				if (fire)
-				{
-					InvokeOnRewind();
-					if (Interrupted(version))
-					{
-						return false;
-					}
-				}
 				// Entering the previous cycle at its local end. Restart cycles
 				// need entries repositioned to their end state; a Yoyo even->odd
 				// backward crossing lands at local 0 with entries already
@@ -549,6 +563,10 @@ namespace dyvoid.FeatherTween.Internal
 				if (loopType != LoopType.Yoyo)
 				{
 					SetEntriesToEndState(version);
+				}
+				if (fire && !Interrupted(version))
+				{
+					InvokeOnRewind();
 				}
 			}
 			return !Interrupted(version);
@@ -629,12 +647,19 @@ namespace dyvoid.FeatherTween.Internal
 						}
 						break;
 					case SequenceChildKind.Tween:
-						StepChildForward(ref e, next, fire, haltOnPause);
+						StepChildForward(ref e, next, fire, haltOnPause, version);
 						break;
 				}
 			}
 
 			return !Interrupted(version);
+		}
+
+		// Null for a child that is gone or being killed further up the stack.
+		private static TweenData LiveChild(ref SequenceChildEntry e)
+		{
+			var child = TweenStore.Get(e.Id, e.Gen);
+			return child == null || child.Status == TweenStatus.Cancelled ? null : child;
 		}
 
 		// Kills a child whose UnityEngine.Object target is gone, in either travel
@@ -684,7 +709,7 @@ namespace dyvoid.FeatherTween.Internal
 		}
 
 		// Callers check Interrupted afterwards.
-		private void StepChildForward(ref SequenceChildEntry e, double next, bool fire, bool haltOnPause)
+		private void StepChildForward(ref SequenceChildEntry e, double next, bool fire, bool haltOnPause, int version)
 		{
 			// A zero-length window (a zero-duration tween, an empty nested
 			// sequence) has no interior to be "inside of": it fires when the
@@ -697,26 +722,27 @@ namespace dyvoid.FeatherTween.Internal
 				return;
 			}
 
-			var child = TweenStore.Get(e.Id, e.Gen);
+			var child = LiveChild(ref e);
 			if (child == null)
 			{
 				e.Finished = true;
 				return;
 			}
-			if (CollectDestroyed(ref e, child) || !EnterChild(ref e, child))
+			if (CollectDestroyed(ref e, child) || !EnterChild(ref e, child) || Interrupted(version))
 			{
 				return;
 			}
 
 			// Any positive delta completes a zero-length child; its own timeline
-			// has no extent for the amount to matter.
+			// has no extent for the amount to matter. Otherwise the delta is taken
+			// from where the child really is, so one that an earlier walk was cut
+			// short in front of (a Seek from a callback, an exception) catches up.
 			var windowTime = next - e.Start;
-			var childDelta = zeroLength ? 1d : windowTime - e.Time;
+			var childDelta = zeroLength ? 1d : windowTime - child.WindowTime;
 			if (childDelta <= 0d)
 			{
 				return;
 			}
-			e.Time = windowTime;
 
 			if (fire)
 			{
@@ -793,7 +819,7 @@ namespace dyvoid.FeatherTween.Internal
 						}
 						break;
 					case SequenceChildKind.Tween:
-						StepChildBackward(ref e, to, fire);
+						StepChildBackward(ref e, to, fire, version);
 						break;
 				}
 			}
@@ -801,9 +827,9 @@ namespace dyvoid.FeatherTween.Internal
 			return !Interrupted(version);
 		}
 
-		private void StepChildBackward(ref SequenceChildEntry e, double to, bool fire)
+		private void StepChildBackward(ref SequenceChildEntry e, double to, bool fire, int version)
 		{
-			var child = TweenStore.Get(e.Id, e.Gen);
+			var child = LiveChild(ref e);
 			if (child == null)
 			{
 				return;
@@ -820,15 +846,24 @@ namespace dyvoid.FeatherTween.Internal
 					{
 						return;
 					}
-					e.Time = 0d;
+					// All set before the render: its callbacks may seek this
+					// sequence, which places the child anew.
+					e.Entered = false;
+					e.Finished = false;
+					if (child.Status == TweenStatus.Completed)
+					{
+						child.Status = TweenStatus.Playing;
+					}
 					child.RewindWindow(fire);
 					if (child.Freed)
 					{
 						e.Finished = true;
 						return;
 					}
-					e.Entered = false;
-					e.Finished = false;
+					if (Interrupted(version))
+					{
+						return;
+					}
 					child.ResetPlayhead();
 					child.RearmStartValues();
 					child.Status = child.StartsDelayed() ? TweenStatus.Delayed : TweenStatus.Playing;
@@ -842,7 +877,7 @@ namespace dyvoid.FeatherTween.Internal
 			}
 
 			// Target lands inside the child's window: reposition it there.
-			if (CollectDestroyed(ref e, child) || !EnterChild(ref e, child))
+			if (CollectDestroyed(ref e, child) || !EnterChild(ref e, child) || Interrupted(version))
 			{
 				return;
 			}
@@ -851,8 +886,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				child.Status = TweenStatus.Playing;
 			}
-			e.Time = to - e.Start;
-			child.SeekWindow(e.Time, fire);
+			child.SeekWindow(to - e.Start, fire);
 		}
 
 		// Re-arms every entry for a fresh forward pass (loop wrap, Restart).
@@ -866,14 +900,13 @@ namespace dyvoid.FeatherTween.Internal
 					e.Finished = false;
 					continue;
 				}
-				var child = TweenStore.Get(e.Id, e.Gen);
+				var child = LiveChild(ref e);
 				if (child == null)
 				{
 					continue; // cancelled/freed child stays finished
 				}
 				e.Entered = false;
 				e.Finished = false;
-				e.Time = 0d;
 				child.ResetPlayhead();
 				child.RearmStartValues();
 				child.Status = child.StartsDelayed() ? TweenStatus.Delayed : TweenStatus.Playing;
@@ -897,7 +930,7 @@ namespace dyvoid.FeatherTween.Internal
 					e.Finished = true;
 					continue;
 				}
-				var child = TweenStore.Get(e.Id, e.Gen);
+				var child = LiveChild(ref e);
 				if (child == null)
 				{
 					e.Finished = true;
@@ -909,13 +942,16 @@ namespace dyvoid.FeatherTween.Internal
 				}
 				if (!e.Infinite)
 				{
-					e.Time = e.Length;
 					child.SeekWindow(e.Length, fireCallbacks: false);
 					if (!child.Freed)
 					{
 						child.Status = TweenStatus.Completed;
 					}
 					e.Finished = true;
+				}
+				else if (duration > e.Start)
+				{
+					child.SeekWindow(duration - e.Start, fireCallbacks: false);
 				}
 			}
 		}

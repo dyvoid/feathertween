@@ -43,9 +43,11 @@ namespace dyvoid.FeatherTween.Tests
 			var go = new UnityEngine.GameObject("target");
 			var kills = 0;
 			Manual().SetTarget(go).OnKill(() => kills++).Start();
-			FT.FromTo<float>(_ => FT.Kill(go), 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual).Start();
+			var armed = false; // FromTo already writes once inside Start()
+			FT.FromTo<float>(_ => { if (armed) FT.Kill(go); }, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual).Start();
 
 			UnityEngine.Object.DestroyImmediate(go);
+			armed = true;
 			FT.ManualTick(0.1);
 
 			Assert.That(kills, Is.EqualTo(1));
@@ -299,6 +301,89 @@ namespace dyvoid.FeatherTween.Tests
 
 			Assert.That(s.Status, Is.EqualTo(TweenStatus.Playing));
 			Assert.That(s.TotalProgress, Is.EqualTo(0f));
+		}
+
+		[TestCase(1f)]
+		[TestCase(1.5f)]
+		public void SeekFromOnStepComplete_IntoTheNextCycle_KeepsThatCycleAlive(float to)
+		{
+			var value = 0f;
+			var fired = 0;
+			var seeked = false;
+			Sequence s = default;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetLoops(3)
+				.Append(FT.FromTo(x => value = x, 0f, 1f, 1f))
+				.AppendCallback(() => fired++)
+				.OnStepComplete(() =>
+				{
+					if (!seeked)
+					{
+						seeked = true;
+						s.Seek(to);
+					}
+				})
+				.Start();
+
+			FT.ManualTick(0.9);
+			FT.ManualTick(0.2);
+			FT.ManualTick(0.25);
+			Assert.That(value, Is.EqualTo(to - 1f + 0.25f).Within(1e-4f));
+			for (var i = 0; i < 30; i++)
+			{
+				FT.ManualTick(0.1);
+			}
+
+			Assert.That(fired, Is.EqualTo(3));
+			Assert.That(s.IsAlive, Is.False);
+		}
+
+		[Test]
+		public void SeekFromChildCallback_WhileItIsRewound_PlacesTheChild()
+		{
+			var value = 0f;
+			var completes = 0;
+			var armed = false;
+			Sequence s = default;
+			s = FT.Sequence().SetUpdate(UpdatePhase.Manual).SetAutoKill(false)
+				.AppendInterval(0.5f)
+				.Append(FT.FromTo(x => value = x, 0f, 1f, 1f)
+					.OnUpdate(p =>
+					{
+						if (armed && p <= 0f)
+						{
+							armed = false;
+							s.Seek(1f);
+						}
+					})
+					.OnComplete(() => completes++))
+				.Start();
+			FT.ManualTick(0.8);
+			armed = true;
+			s.PlayBackward();
+			FT.ManualTick(0.5);
+			Assert.That(armed, Is.False);
+			s.PlayForward();
+
+			FT.ManualTick(0.3);
+			Assert.That(value, Is.EqualTo(0.8f).Within(1e-4f));
+			FT.ManualTick(1);
+
+			Assert.That(value, Is.EqualTo(1f));
+			Assert.That(completes, Is.EqualTo(1));
+		}
+
+		[Test]
+		public void SeekFromOnStepComplete_DuringComplete_StillCompletesAtTheEnd()
+		{
+			var value = 0f;
+			Tween t = default;
+			t = FT.FromTo(x => value = x, 0f, 1f, 1f).SetUpdate(UpdatePhase.Manual).SetAutoKill(false)
+				.OnStepComplete(() => t.Seek(0.25f)).Start();
+
+			t.Complete();
+
+			Assert.That(value, Is.EqualTo(1f));
+			Assert.That(t.TotalProgress, Is.EqualTo(1f));
 		}
 	}
 }
