@@ -53,7 +53,7 @@ Found but not changed, all niche:
 
 ## Also 2026-12-23 (Showcase scene)
 
-Same branch. The Showcase now ships `Showcase.unity` plus `.meta` files, so it runs by
+Same branch. The Showcase now ships `FeatherTweenShowcase.unity` plus `.meta` files, so it runs by
 opening the scene. The scene was written outside the editor. **Needs a Unity pass before merge**: re-import
 the sample, open the scene, no missing scripts or console errors, Play runs the tour.
 

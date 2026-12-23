@@ -63,7 +63,7 @@ Each chapter = one nested sequence, appended to the master with a label (`AddLab
 
 - Uses only public API (it is a consumer, not a test harness with internal access).
 - Same asmdef/consumer setup as existing samples (`Samples~/Showcase/`).
-- Opens from its own scene, `Showcase.unity`: a camera, a light and the `FeatherTweenShowcase` object. The
+- Opens from its own scene, `FeatherTweenShowcase.unity`: a camera, a light and the `FeatherTweenShowcase` object. The
   script still spawns everything else. Keep the scene free of render-pipeline components (URP camera/light
   data, volumes) so it opens without missing scripts in any project.
 - The sample's `.meta` files are committed because the scene finds the script by GUID. Never regenerate them.
