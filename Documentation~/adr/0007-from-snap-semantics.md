@@ -19,3 +19,12 @@ Accepted
 - **Positive**: Sequenced children behave like GSAP (familiar to motion designers).
 - **Negative**: Two different rules depending on context.
 - **Mitigation**: The rule maps naturally to the lifecycle: root tweens are autonomous, sequenced children are governed by the parent playhead. Documented in API reference.
+
+## Addendum (2026-12-23): a `From` child does not read its own value as its end
+
+A sequence re-arms the snap of its children on every loop wrap, `Restart` and backward pass, and a re-snap
+reads captured values again, so a target moved in the meantime is picked up. For `From` the captured value is
+the end. After a backward pass the target still held the start value the tween had written, so it went from
+start to start: dead from the third cycle of a `Yoyo` loop, or after `PlayBackward()` then `PlayForward()`.
+A `From` child now keeps its previous end when the target still rests on its start value, and when the
+sequence was restarted while the child was mid-flight. Otherwise it reads the end again, as before.

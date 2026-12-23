@@ -151,7 +151,9 @@ namespace dyvoid.FeatherTween.Internal
 		// children resolve when the parent playhead first crosses their window.
 		// Returns false when a getter or setter error killed the record.
 		public virtual bool ResolveStartValues() => true;
-		public virtual void RearmStartValues() { }
+		// midWindow: re-armed while the playhead was inside the window, so the target
+		// holds one of this tween's own in-between values.
+		public virtual void RearmStartValues(bool midWindow) { }
 
 		// Called by TweenStore.Free after the slot is released; sequences use it
 		// to cascade-free their child slots.

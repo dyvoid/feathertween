@@ -965,7 +965,7 @@ namespace dyvoid.FeatherTween.Internal
 						return;
 					}
 					child.ResetPlayhead();
-					child.RearmStartValues();
+					child.RearmStartValues(midWindow: false);
 					child.Status = child.StartsDelayed() ? TweenStatus.Delayed : TweenStatus.Playing;
 				}
 				return;
@@ -1006,10 +1006,11 @@ namespace dyvoid.FeatherTween.Internal
 				{
 					continue; // cancelled/freed child stays finished
 				}
+				var midWindow = e.Entered && !e.Finished;
 				e.Entered = false;
 				e.Finished = false;
 				child.ResetPlayhead();
-				child.RearmStartValues();
+				child.RearmStartValues(midWindow);
 				child.Status = child.StartsDelayed() ? TweenStatus.Delayed : TweenStatus.Playing;
 			}
 		}

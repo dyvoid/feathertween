@@ -109,6 +109,9 @@ stability promise gets made.
 - Destroyed targets were not noticed on a backward or yoyo leg, where the setter kept being called.
 - `Insert` on a sequence from one of its children's callbacks during `Complete()` skipped later children.
 - `Complete()` / `Kill(true)` halted at an `AddPause` inside a nested sequence.
+- An `FT.From` / `.From()` child of a sequence stood still at its start value from the third cycle of a `Yoyo`
+  loop, and after `PlayBackward()` then `PlayForward()`; after a `Restart()` midway it stopped short of its end.
+  It took its own value for the new end (ADR 0007 addendum).
 - `FT.Kill(target, complete: true)` wrote wrong end values to sequence children not reached yet.
 - In a looping sequence, entries behind an `AddPause` at the very end of a cycle never fired after
   `Resume()`, except in the last cycle.

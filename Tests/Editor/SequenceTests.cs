@@ -975,6 +975,56 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(fired, Is.EqualTo(2));
 		}
 
+		[TestCase(LoopType.Yoyo)]
+		[TestCase(LoopType.Rewind)]
+		public void FromChild_InAYoyoLoop_KeepsPlayingAfterTheReturnLeg(LoopType loopType)
+		{
+			var v = 10f;
+			ManualSequence()
+				.SetLoops(3, loopType)
+				.Append(FT.From(() => v, x => v = x, 0f, 1f).SetEase(Easing.Linear()))
+				.Start();
+
+			FeatherTweenRunner.ManualTick(1.0);
+			FeatherTweenRunner.ManualTick(1.0);
+			FeatherTweenRunner.ManualTick(0.5);
+			Assert.That(v, Is.EqualTo(5f).Within(1e-4f));
+			FeatherTweenRunner.ManualTick(0.5);
+			Assert.That(v, Is.EqualTo(10f).Within(1e-4f));
+		}
+
+		[Test]
+		public void FromChild_PlayedBackThenForward_ReturnsToItsEnd()
+		{
+			var v = 10f;
+			var s = ManualSequence()
+				.SetAutoKill(false)
+				.Append(FT.From(() => v, x => v = x, 0f, 1f))
+				.Start();
+
+			FeatherTweenRunner.ManualTick(1.0);
+			s.PlayBackward();
+			FeatherTweenRunner.ManualTick(1.0);
+			Assert.That(v, Is.EqualTo(0f).Within(1e-4f));
+			s.PlayForward();
+			FeatherTweenRunner.ManualTick(1.0);
+			Assert.That(v, Is.EqualTo(10f).Within(1e-4f));
+		}
+
+		[Test]
+		public void FromChild_RestartedMidway_ReturnsToItsEnd()
+		{
+			var v = 10f;
+			var s = ManualSequence()
+				.Append(FT.From(() => v, x => v = x, 0f, 1f))
+				.Start();
+
+			FeatherTweenRunner.ManualTick(0.3);
+			s.Restart();
+			FeatherTweenRunner.ManualTick(1.0);
+			Assert.That(v, Is.EqualTo(10f).Within(1e-4f));
+		}
+
 		[Test]
 		public void Complete_CrossesAPauseInANestedSequence()
 		{

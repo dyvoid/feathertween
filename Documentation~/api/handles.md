@@ -207,5 +207,5 @@ With safe mode off, an exception leaves through the call that ran the tick. It c
 
 - **`fireCallbacks = false` (default)**: jumps the playhead to the target time and renders a single sample at that position. Intermediate loops are not simulated. `AppendCallback` and `AddPause` between current and target time do not fire.
 - **`fireCallbacks = true`**: walks loop boundaries between current and target time, in temporal order (forward seek issues `OnStepComplete` per crossed boundary; backward seek issues `OnRewind`). `AppendCallback` and `AddPause` are crossed in order; `AddPause` halts the seek at the pause and leaves the playhead there.
-- **From-snap**: backward seek past `child._start` re-arms `_snapPending`, so a subsequent forward crossing snaps again.
+- **From-snap**: backward seek past `child._start` re-arms `_snapPending`, so a subsequent forward crossing snaps again. A `From` child reads its end value again too, unless the target still holds what the child wrote itself; then it keeps the end it had.
 - **Loop math**: a finite tween or sequence clamps the target to `[0, total]`, where total spans every loop. An infinite loop accepts any non-negative time and lands in the cycle that time falls in.

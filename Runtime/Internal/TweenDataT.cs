@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace dyvoid.FeatherTween.Internal
 {
@@ -22,6 +23,10 @@ namespace dyvoid.FeatherTween.Internal
 		private SnapMode snapMode;
 		private T fromValue;
 		private bool snapPending;
+		// A From tween reads its end from the target. When it snaps again the target
+		// may still hold a value the tween wrote itself, which is not a new end.
+		private bool fromEndCaptured;
+		private bool keepFromEnd;
 
 		private int lastCycleIndex;
 		private bool stopAtNextBoundary;
@@ -248,6 +253,39 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return true;
 			}
+			var previousEnd = endValue;
+			if (!TryCapture(previousEnd, afterSnap: false))
+			{
+				return false;
+			}
+			snapPending = false;
+			incrementalCacheIndex = -1;
+			if (snapMode == SnapMode.None || setter == null)
+			{
+				return !Freed && Status != TweenStatus.Cancelled; // a getter can kill too
+			}
+			if (!ApplySetter(startValue))
+			{
+				return false;
+			}
+			if (snapMode == SnapMode.From)
+			{
+				if (fromEndCaptured && !TryCapture(previousEnd, afterSnap: true))
+				{
+					return false;
+				}
+				if (Freed || Status == TweenStatus.Cancelled)
+				{
+					return false;
+				}
+				fromEndCaptured = true;
+				keepFromEnd = false;
+			}
+			return true;
+		}
+
+		private bool TryCapture(T previousEnd, bool afterSnap)
+		{
 #if !FEATHERTWEEN_RELEASE
 			// A sequence child resolves in the middle of a tick, where a throwing
 			// getter or interpolator would take every other tween down with it. A
@@ -257,31 +295,40 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				try
 				{
-					CaptureEndpoints();
+					Capture(previousEnd, afterSnap);
 				}
 				catch (Exception e)
 				{
 					CancelFromError(e);
 					return false;
 				}
+				return true;
 			}
-			else
 #endif
+			Capture(previousEnd, afterSnap);
+			return true;
+		}
+
+		private void Capture(T previousEnd, bool afterSnap)
+		{
+			if (!afterSnap)
 			{
 				CaptureEndpoints();
+				return;
 			}
-			snapPending = false;
-			incrementalCacheIndex = -1;
-			if (snapMode == SnapMode.None || setter == null)
+			// The start value was just written. If the target reads the same as
+			// before, it was still resting there after a backward pass. Comparing two
+			// reads instead of a read with startValue survives lossy properties, such
+			// as a world position under a parent.
+			if (keepFromEnd
+				|| (getter != null && EqualityComparer<T>.Default.Equals(getter(), endValue)))
 			{
-				return !Freed && Status != TweenStatus.Cancelled; // a getter can kill too
+				endValue = previousEnd;
 			}
-			return ApplySetter(startValue);
 		}
 
 		private void CaptureEndpoints()
 		{
-
 			// fromValue holds the pristine user-supplied value (the relative delta
 			// for None, the 'from' argument otherwise) so re-resolving after a
 			// Restart re-arm cannot compound mutated state.
@@ -304,9 +351,10 @@ namespace dyvoid.FeatherTween.Internal
 			}
 		}
 
-		public override void RearmStartValues()
+		public override void RearmStartValues(bool midWindow)
 		{
 			snapPending = true;
+			keepFromEnd |= midWindow;
 		}
 
 		public override void SetRemainingCyclesAbsolute(int cycles)
@@ -936,6 +984,8 @@ namespace dyvoid.FeatherTween.Internal
 			delay = 0f;
 			delayType = DelayType.FirstLoop;
 			snapMode = SnapMode.None;
+			fromEndCaptured = false;
+			keepFromEnd = false;
 			fromValue = default;
 			snapPending = false;
 			valueStale = false;
