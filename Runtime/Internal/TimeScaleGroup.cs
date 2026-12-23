@@ -53,6 +53,16 @@ namespace dyvoid.FeatherTween.Internal
 			byKey.Clear();
 		}
 
+		// Back to scale 1 for every group, keeping the ones that still have members.
+		public static void ResetScales()
+		{
+			foreach (var group in new List<TimeScaleGroup>(byKey.Values))
+			{
+				group.scale = 1f;
+				group.DropIfUnused();
+			}
+		}
+
 		private static TimeScaleGroup GetOrCreate(object key)
 		{
 			if (!byKey.TryGetValue(key, out var group))

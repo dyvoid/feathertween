@@ -8,6 +8,7 @@
   outside play mode advance at normal speed. Runtime PlayerLoop ticks no-op in edit mode, so a
   leftover hook after exiting play mode cannot double-advance an edit-mode tween. Tweens still
   alive when play mode ends are dropped, and time scales reset, instead of carrying on in edit mode.
+  Tweens that `[ExecuteAlways]` objects start in their edit-mode `OnEnable` on that transition keep running.
 - `TweenStoreEditorBootstrap` — resets `TweenStore` on assembly reload so generation ids stay
   coherent across domain reloads and Fast Enter Play Mode.
 

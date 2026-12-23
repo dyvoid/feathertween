@@ -34,10 +34,11 @@ now, where a future session could undo it by accident:
   resting start value from a target someone moved (ADR 0007 addendum).
 - **Cleanup loops finish before rethrowing** (`FirstException`); safe mode off is the player default.
 
-**Needs a Unity pass before merge** (the harness cannot cover it): EditMode, PlayMode and Performance
-suites; the Showcase start to finish plus its transport and Replay after the end; and the new
-`EnteredEditMode` reset: start an endless target-less tween in play mode, press Stop, it must stop, and
-edit-mode tweens started by `[ExecuteAlways]` objects on that transition must still run.
+**Unity pass** (6000.3.26f1, 2026-12-23): the Showcase looked right to Pieter at `b5012d4`. Pressing Stop drops
+play-mode tweens, but the first version also dropped tweens `[ExecuteAlways]` objects start in their edit-mode
+`OnEnable`, which runs before `EnteredEditMode`. Fixed with `TweenStore.DropPlayMode()`, which only drops slots
+allocated in play mode. **Still needed before merge**: rerun that check on the fix, plus the EditMode, PlayMode and
+Performance suites.
 
 Decided by Pieter on 2026-12-23: `AddPause` in a nested sequence is rejected at build time, and a `Restart` loop
 played backward not retracing `To`/relative children is a documented limit (`api/sequences.md`).
@@ -168,8 +169,8 @@ pending-wait registry the engine lacks.
 
 ## Test status
 
-- Compile-check harness, run locally 2026-12-23 on `fix/review-pass-4`: 406 EditMode tests
-  green, release leg (`FEATHERTWEEN_RELEASE`) 390 green, doc check and compile check green.
+- Compile-check harness, run locally 2026-12-23 on `fix/review-pass-4`: 417 EditMode tests
+  green, release leg (`FEATHERTWEEN_RELEASE`) 401 green, doc check and compile check green.
   Awaitables have **not** been exercised in real Unity — the stub `Awaitable` is a no-op, so
   `WaitForCompletion()`'s real completion is untested.
 - The harness **can** run in this container: `apt-get update && apt-get install -y dotnet-sdk-8.0`

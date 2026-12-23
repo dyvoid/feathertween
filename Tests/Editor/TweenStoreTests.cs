@@ -190,5 +190,45 @@ namespace dyvoid.FeatherTween.Tests
 			Assert.That(TweenStore.NextCapacity(128, int.MaxValue), Is.EqualTo(int.MaxValue));
 			Assert.That(TweenStore.NextCapacity(1 << 30, (1 << 30) + 1), Is.EqualTo((1 << 30) + 1));
 		}
+
+		[Test]
+		public void DropPlayMode_DropsOnlyTweensStartedInPlayMode()
+		{
+			var playValue = 0f;
+			var editValue = 0f;
+			var killed = false;
+			var key = new object();
+
+			var play = FT.To(() => playValue, v => playValue = v, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual).SetLoops(-1).SetGroup(key).OnKill(() => killed = true).Start();
+			TweenStore.MarkPlayMode(0);
+			FT.SetTimeScale(key, 0f);
+			var edit = FT.To(() => editValue, v => editValue = v, 1f, 1f)
+				.SetUpdate(UpdatePhase.Manual).SetLoops(-1).SetGroup(key).Start();
+
+			TweenStore.DropPlayMode();
+			FeatherTweenRunner.Reset();
+			FT.ManualTick(0.5f);
+
+			Assert.That(play.IsAlive, Is.False);
+			Assert.That(playValue, Is.EqualTo(0f));
+			Assert.That(killed, Is.False, "Dropped silently, like Reset.");
+			Assert.That(edit.IsAlive, Is.True);
+			Assert.That(FT.GetTimeScale(key), Is.EqualTo(1f), "Play mode's group scale must not freeze edit-mode tweens.");
+			Assert.That(editValue, Is.EqualTo(0.5f).Within(1e-4f));
+		}
+
+		[Test]
+		public void DropPlayMode_ReusedSlotIsNotMarkedAnymore()
+		{
+			var (id, _) = TweenStore.Allocate();
+			TweenStore.MarkPlayMode(id);
+			TweenStore.DropPlayMode();
+
+			var (reusedId, gen) = TweenStore.Allocate();
+			Assert.That(reusedId, Is.EqualTo(id));
+			TweenStore.DropPlayMode();
+			Assert.That(TweenStore.IsAlive(reusedId, gen), Is.True);
+		}
 	}
 }

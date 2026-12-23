@@ -89,7 +89,7 @@ static void RuntimeBootstrap()
 - **Exceptions**: with safe mode off, user exceptions propagate, but every cleanup loop (pending frees, command drain, sequence cascade) finishes first and rethrows the first one (`FirstException`).
 - **Editor**: a second hookup via `EditorApplication.update` ticks an editor-only runner.
 - **Manual**: `FeatherTweenRunner.ManualTick(deltaTime)` advances only the `Manual` root. Destroyed-target cleanup is part of the tick: keep calling `ManualTick` or kill explicitly — tweens on destroyed targets in a stopped manual phase are not auto-killed.
-- **Domain reload / Fast Enter Play Mode**: `TweenStore.Reset()` runs at `SubsystemRegistration` time. Editor uses `[InitializeOnLoadMethod]` (`TweenStoreEditorBootstrap`) to also reset on assembly reload. Both cases drop all tweens cleanly so generation ids stay coherent. Leaving play mode does not reload the domain, so the same class also resets store and runner on `EnteredEditMode`.
+- **Domain reload / Fast Enter Play Mode**: `TweenStore.Reset()` runs at `SubsystemRegistration` time. Editor uses `[InitializeOnLoadMethod]` (`TweenStoreEditorBootstrap`) to also reset on assembly reload. Both cases drop all tweens cleanly so generation ids stay coherent. Leaving play mode does not reload the domain, so on `EnteredEditMode` the same class drops every tween allocated in play mode (`TweenStore.DropPlayMode()`) and resets the runner. It cannot reset the whole store there: `[ExecuteAlways]` objects get their edit-mode `OnEnable` before that event, and tweens they start must survive.
 - **Debug visibility**: the M3 editor preview window reads active tweens directly from `TweenStore`. No scene-side proxy needed.
 
 ### Update step (high level)

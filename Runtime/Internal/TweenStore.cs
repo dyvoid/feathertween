@@ -25,6 +25,10 @@ namespace dyvoid.FeatherTween.Internal
 		// and alias the slot between two future Allocate calls.
 		private static bool[] slotFree;
 
+		// True while the slot's tenant was allocated in play mode. Only the editor
+		// marks slots; DropPlayMode reads it when play mode ends.
+		private static bool[] slotPlayMode;
+
 		// Target-indexed multimap for Kill(target)/IsTweening(target). Includes
 		// detached (sequence-child) slots so bulk kills reach nested tweens.
 		private static readonly Dictionary<object, List<int>> byTarget =
@@ -116,8 +120,34 @@ namespace dyvoid.FeatherTween.Internal
 
 			var id = freeList.Pop();
 			slotFree[id] = false;
+#if UNITY_EDITOR
+			slotPlayMode[id] = Application.isPlaying;
+#endif
 			var gen = generations[id];
 			return (id, gen);
+		}
+
+		internal static void MarkPlayMode(int id)
+		{
+			slotPlayMode[id] = true;
+		}
+
+		// Drops everything allocated in play mode and leaves the rest alone. Like
+		// Reset, it runs no OnFree, OnKill or dispose hook: the objects those would
+		// reach are gone with the scene.
+		public static void DropPlayMode()
+		{
+			AssertMainThread();
+			EnsureInitialized();
+
+			for (var i = 0; i < data.Length; i++)
+			{
+				if (!slotFree[i] && slotPlayMode[i])
+				{
+					ReleaseSlot(i);
+				}
+			}
+			TimeScaleGroup.ResetScales();
 		}
 
 		public static void SetData(int id, TweenData newData)
@@ -174,23 +204,7 @@ namespace dyvoid.FeatherTween.Internal
 			{
 				return; // already on the free list; a second push would alias the slot
 			}
-			slotFree[id] = true;
-
-			var freed = data[id];
-			if (freed != null)
-			{
-				RemoveFromActiveList(id, freed.Phase);
-				RemoveFromTargetMap(id, freed.Target);
-				freed.LeaveGroup();
-				freed.Freed = true;
-				data[id] = null;
-			}
-			generations[id] = unchecked(generations[id] + 1);
-			if (generations[id] == 0)
-			{
-				generations[id] = 1;
-			}
-			freeList.Push(id);
+			var freed = ReleaseSlot(id);
 
 			// After bookkeeping so a cascade (sequence freeing children) sees a
 			// consistent store and cannot double-free this slot.
@@ -214,6 +228,30 @@ namespace dyvoid.FeatherTween.Internal
 					}
 				}
 			}
+		}
+
+		// Returns the slot to the free list and the record that was in it, if any.
+		private static TweenData ReleaseSlot(int id)
+		{
+			slotFree[id] = true;
+			slotPlayMode[id] = false;
+
+			var freed = data[id];
+			if (freed != null)
+			{
+				RemoveFromActiveList(id, freed.Phase);
+				RemoveFromTargetMap(id, freed.Target);
+				freed.LeaveGroup();
+				freed.Freed = true;
+				data[id] = null;
+			}
+			generations[id] = unchecked(generations[id] + 1);
+			if (generations[id] == 0)
+			{
+				generations[id] = 1;
+			}
+			freeList.Push(id);
+			return freed;
 		}
 
 		// Recycles freed records into their per-type pools. Called by the runner
@@ -377,6 +415,7 @@ namespace dyvoid.FeatherTween.Internal
 			generations = new uint[capacity];
 			activeIndex = new int[capacity];
 			slotFree = new bool[capacity];
+			slotPlayMode = new bool[capacity];
 			freeList = new Stack<int>(capacity);
 			activeUpdate = new List<int>();
 			activeLate = new List<int>();
@@ -408,6 +447,7 @@ namespace dyvoid.FeatherTween.Internal
 				data[i] = null;
 				activeIndex[i] = -1;
 				slotFree[i] = true;
+				slotPlayMode[i] = false;
 				generations[i] = unchecked(generations[i] + 1);
 				if (generations[i] == 0)
 				{
@@ -427,6 +467,7 @@ namespace dyvoid.FeatherTween.Internal
 			System.Array.Resize(ref generations, newCapacity);
 			System.Array.Resize(ref activeIndex, newCapacity);
 			System.Array.Resize(ref slotFree, newCapacity);
+			System.Array.Resize(ref slotPlayMode, newCapacity);
 			for (var i = oldCapacity; i < newCapacity; i++)
 			{
 				generations[i] = 1;

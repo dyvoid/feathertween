@@ -16,11 +16,13 @@ namespace dyvoid.FeatherTween.Editor
 		// game (and any time scale it set) would live on in the store and
 		// EditorRunner would keep playing them in edit mode, writing to whatever
 		// outlived the scene, such as materials and ScriptableObjects.
+		// Only play mode's own tweens are dropped: [ExecuteAlways] objects have
+		// already had their edit-mode OnEnable by the time this event fires.
 		private static void OnPlayModeStateChanged(PlayModeStateChange change)
 		{
 			if (change == PlayModeStateChange.EnteredEditMode)
 			{
-				TweenStore.Reset();
+				TweenStore.DropPlayMode();
 				FeatherTweenRunner.Reset();
 			}
 		}
